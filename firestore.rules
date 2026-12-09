@@ -10,7 +10,7 @@ service cloud.firestore {
     function isAdmin() {
       return request.auth != null
         && request.auth.token.get('email_verified', false) == true
-        && emailSaya() in ['ganti@gmail.com'];
+        && emailSaya() in ['thahirlatief92@gmail.com'];
     }
     // Guru: guru utama, atau email yang didaftarkan guru utama di config/guru
     function isGuru() {

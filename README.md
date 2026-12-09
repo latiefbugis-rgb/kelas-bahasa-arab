@@ -32,10 +32,10 @@ Lalu **Authentication → Settings → Authorized domains → Add domain** → `
 ### 3. Buat database & pasang aturan keamanan
 1. **Build → Firestore Database → Create database** → lokasi `asia-southeast2 (Jakarta)` → **Start in production mode**.
 2. Buka tab **Rules**, hapus isinya, lalu tempel seluruh isi file [`firestore.rules`](firestore.rules) dari repo ini.
-3. Pada baris `['ganti@gmail.com']`, ganti dengan email guru utama (huruf kecil semua) → **Publish**.
+3. Email guru utama sudah terisi (`thahirlatief92@gmail.com`). Bila ingin mengganti, ubah baris itu (huruf kecil semua). → **Publish**.
 
 ### 4. Isi `config.js` di repo ini
-Di GitHub, buka file `config.js` → ikon ✏️ (Edit) → ganti setiap `GANTI` dengan nilai dari `firebaseConfig` (langkah 1), dan ganti `ganti@gmail.com` di `GURU_EMAILS` dengan email guru yang sama seperti di aturan → **Commit changes**. Nilai `firebaseConfig` memang boleh terlihat publik; keamanannya dijaga oleh aturan di langkah 3.
+Di GitHub, buka file `config.js` → ikon ✏️ (Edit) → ganti setiap `GANTI` dengan nilai dari `firebaseConfig` (langkah 1), (`GURU_EMAILS` sudah berisi email guru utama, sama seperti di aturan) → **Commit changes**. Nilai `firebaseConfig` memang boleh terlihat publik; keamanannya dijaga oleh aturan di langkah 3.
 
 ### 5. Nyalakan GitHub Pages
 1. Agar bisa memakai GitHub Pages gratis, repo harus **publik**: **Settings → General → Danger Zone → Change visibility → Make public**. (Data murid tetap aman di Firebase, tidak ada di repo.)
