@@ -5,12 +5,12 @@
 
 // 1) Salin dari Firebase Console > Project settings > Your apps > firebaseConfig
 window.FIREBASE_CONFIG = {
-  apiKey: "GANTI",
-  authDomain: "GANTI",
-  projectId: "GANTI",
-  storageBucket: "GANTI",
-  messagingSenderId: "GANTI",
-  appId: "GANTI"
+  apiKey: "AIzaSyBbtrspBALhq5U2BUUgKnz9aieRci3lCRg",
+  authDomain: "kelas-bahasa-arab.firebaseapp.com",
+  projectId: "kelas-bahasa-arab",
+  storageBucket: "kelas-bahasa-arab.firebasestorage.app",
+  messagingSenderId: "458813152200",
+  appId: "1:458813152200:web:14701ccf09eb9c284cbefd"
 };
 
 // 2) Email guru utama (huruf kecil). Email yang sama harus ditulis juga di file firestore.rules.
