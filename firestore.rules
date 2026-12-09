@@ -1,0 +1,106 @@
+rules_version = '2';
+// Aturan keamanan Firestore untuk aplikasi Kelas Bahasa Arab.
+// Email guru utama ada di fungsi isAdmin() (huruf kecil), sama seperti di config.js.
+// Guru lain ditambahkan guru utama dari aplikasi (⚙️ Atur), tersimpan di config/guru.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function emailSaya() { return request.auth.token.get('email', '').lower(); }
+    // Guru utama: boleh mengelola daftar guru lain
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.get('email_verified', false) == true
+        && emailSaya() in ['ganti@gmail.com'];
+    }
+    // Guru: guru utama, atau email yang didaftarkan guru utama di config/guru
+    function isGuru() {
+      return isAdmin()
+        || (request.auth != null
+          && request.auth.token.get('email_verified', false) == true
+          && emailSaya() != ''
+          && emailSaya() in get(/databases/$(database)/documents/config/guru).data.get('emails', []));
+    }
+    function kodeKelas() {
+      return get(/databases/$(database)/documents/config/rahasia).data.kode;
+    }
+    function akses() {
+      return get(/databases/$(database)/documents/akses/$(request.auth.uid)).data;
+    }
+    // Murid yang sudah memasukkan kode kelas yang benar (dan kodenya belum diganti)
+    function isMurid() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/akses/$(request.auth.uid))
+        && akses().kode == kodeKelas();
+    }
+    function sidSaya() { return akses().sid; }
+
+    match /config/umum {
+      allow read: if isGuru() || isMurid();
+      allow write: if isGuru();
+    }
+    match /config/guru {
+      allow read: if isGuru();
+      allow write: if isAdmin();
+    }
+    match /config/rahasia {
+      allow read, write: if isGuru();
+    }
+
+    // akses/{uid}: tanda bahwa perangkat murid sudah memasukkan kode kelas & memilih nama
+    match /akses/{uid} {
+      allow read: if isGuru() || (request.auth != null && request.auth.uid == uid);
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['kode', 'sid', 't'])
+        && request.resource.data.kode == kodeKelas()
+        && request.resource.data.sid is string
+        && (request.resource.data.sid == ''
+            || exists(/databases/$(database)/documents/murid/$(request.resource.data.sid)));
+      allow delete: if isGuru();
+    }
+
+    // Daftar murid, materi, kosakata, dan absensi: dibaca seluruh kelas, diubah guru
+    match /murid/{id} {
+      allow read: if isGuru() || isMurid();
+      allow write: if isGuru();
+    }
+    match /materi/{id} {
+      allow read: if isGuru() || isMurid();
+      allow write: if isGuru();
+    }
+    match /kata/{id} {
+      allow read: if isGuru() || isMurid();
+      allow write: if isGuru();
+    }
+    match /absen/{tgl} {
+      allow read: if isGuru() || isMurid();
+      allow write: if isGuru();
+    }
+
+    // Nilai dari guru (ujian, hafalan, dll.): murid hanya melihat nilainya sendiri
+    match /nilai/{id} {
+      allow read: if isGuru() || (isMurid() && resource.data.sid == sidSaya());
+      allow write: if isGuru();
+    }
+
+    // Hasil latihan: dikirim murid sendiri, tidak bisa diubah
+    match /hasil/{id} {
+      allow read: if isGuru() || (isMurid() && resource.data.sid == sidSaya());
+      allow create: if isMurid()
+        && request.resource.data.keys().hasOnly(['sid', 'uid', 't', 'mode', 'sumber', 'benar', 'total', 'nilai', 'salah'])
+        && request.resource.data.sid == sidSaya()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.total is int && request.resource.data.total > 0 && request.resource.data.total <= 100
+        && request.resource.data.benar is int && request.resource.data.benar >= 0 && request.resource.data.benar <= request.resource.data.total;
+      allow update: if false;
+      allow delete: if isGuru();
+    }
+
+    // Kemajuan hafalan per kata, satu dokumen per murid
+    match /progres/{sid} {
+      allow read: if isGuru() || (isMurid() && sid == sidSaya());
+      allow create, update: if isMurid() && sid == sidSaya()
+        && request.resource.data.keys().hasOnly(['k', 't']);
+      allow delete: if isGuru();
+    }
+  }
+}
