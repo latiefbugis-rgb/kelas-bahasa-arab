@@ -49,6 +49,43 @@ function errTeks(e) {
 function loadScript(src) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
 
 // =================================================================
+//            PENGUCAPAN (suara bahasa Arab bawaan HP)
+// =================================================================
+let suaraAr = null, suaraDicek = false;
+function cariSuara() {
+  if (!('speechSynthesis' in window)) return;
+  const v = speechSynthesis.getVoices(); if (v.length) suaraDicek = true;
+  suaraAr = v.find(x => /^ar[-_]SA/i.test(x.lang)) || v.find(x => /^ar/i.test(x.lang)) || null;
+}
+if ('speechSynthesis' in window) { cariSuara(); speechSynthesis.onvoiceschanged = cariSuara; }
+function ucap(t, pelan) {
+  t = String(t || '').replace(/\s*\/\s*/g, '، ').trim(); if (!t) return;
+  if (!('speechSynthesis' in window)) return toast('Browser ini tidak bisa memperdengarkan suara.');
+  cariSuara();
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(t);
+  u.lang = suaraAr ? suaraAr.lang : 'ar-SA'; if (suaraAr) u.voice = suaraAr;
+  u.rate = pelan ? 0.5 : 0.8;
+  speechSynthesis.speak(u);
+  if (suaraDicek && !suaraAr) toast('Suara bahasa Arab belum terpasang di HP ini. Lihat petunjuk di bawah kata.');
+}
+const tombolUcap = (t, cls = '') => t ? `<button class="o sm ${cls}" data-ucap="${esc(t)}" aria-label="Dengarkan">🔊</button><button class="o sm ${cls}" data-ucap="${esc(t)}" data-pelan="1" aria-label="Dengarkan pelan">🐢</button>` : '';
+function infoSuaraHtml() {
+  if (!suaraDicek || suaraAr) return '';
+  return `<details class="c" style="margin-top:10px"><summary>🔇 Suara bahasa Arab belum terpasang di HP ini</summary><div class="mu">
+    <b>iPhone:</b> Pengaturan → Aksesibilitas → Konten Lisan → Suara → Arab → unduh salah satu suara.<br>
+    <b>Android:</b> Setelan → Sistem → Bahasa → Output teks ke ucapan → Mesin Google (⚙️) → Instal data suara → Arab.<br>
+    Setelah itu tutup lalu buka lagi aplikasi ini.</div></details>`;
+}
+// Ketuk tombol 🔊 / teks Arab di materi untuk mendengar
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-ucap]');
+  if (b) { e.stopPropagation(); ucap(b.dataset.ucap, b.dataset.pelan); return; }
+  const p = e.target.closest('.isi .pa');
+  if (p) ucap(p.textContent);
+}, true);
+
+// =================================================================
 //                  HURUF HIJAIYYAH & KOSAKATA
 // =================================================================
 const JENIS = { isim: 'Isim', fiil: "Fi'il", harf: 'Harf' };
@@ -128,7 +165,9 @@ function renderIsi(t) {
 //                              DATA
 // =================================================================
 let fb = null, ROLE = null, ME = {}, unsub = [];
-let CONF = {}, MURID = [], MATERI = [], KATA = [], ABSEN = [], NILAI = [], HASIL = [], PROG = {};
+let CONF = {}, MURID = [], MATERI = [], KATA = [], ABSEN = [], NILAI = [], HASIL = [], PROG = {}, KELAS = [];
+// KID = kelas murid (dari kode kelas); AKTIF = kelas yang sedang dipilih guru ('' = semua kelas)
+let KID = '', AKTIF = localStorage.getItem('arab-kelas') || '';
 let curTab = null, live = null, pendingKode = null;
 const emailUtama = () => (window.GURU_EMAILS || []).map(e => String(e).toLowerCase());
 const muridById = id => MURID.find(m => m.id === id);
@@ -137,6 +176,20 @@ const urutMateri = () => [...MATERI].sort((a, b) => (a.urut ?? 9999) - (b.urut ?
 const kataMateri = mid => KATA.filter(w => (w.m || []).includes(mid)).sort(cmpKata);
 const prog = sid => (PROG[sid] && PROG[sid].k) || {};
 const dikuasai = p => !!p && p[0] >= 2 && p[2] === 1;
+const kelasById = id => KELAS.find(k => k.id === id);
+const urutKelas = () => [...KELAS].sort((a, b) => (a.urut ?? 0) - (b.urut ?? 0) || String(a.nama).localeCompare(String(b.nama), 'id'));
+const namaKelas = id => (kelasById(id) || {}).nama || '';
+const kidAktif = () => ROLE === 'murid' ? KID : AKTIF;
+const materiUntuk = k => urutMateri().filter(m => !k || (m.kelas || []).includes(k));
+// Kosakata kelas: yang tertaut ke materi kelas itu, ditambah kata yang tidak tertaut ke materi mana pun
+const kataUntuk = k => { if (!k) return [...KATA]; const mids = new Set(materiUntuk(k).map(m => m.id)); return KATA.filter(w => !(w.m || []).length || w.m.some(x => mids.has(x))); };
+const muridUntuk = k => urutMurid().filter(m => !k || m.kelas === k);
+const materiTampil = () => materiUntuk(kidAktif());
+const kataTampil = () => kataUntuk(kidAktif());
+const muridTampil = () => muridUntuk(kidAktif());
+const tglA = a => a.tgl || a.id;
+const kodeOk = k => /^[A-Za-z0-9_-]{4,40}$/.test(k);
+async function hapusDocs(refs) { for (let i = 0; i < refs.length; i += 400) { const b = fb.db.batch(); refs.slice(i, i + 400).forEach(r => b.delete(r)); await b.commit(); } }
 function segarkan() { if (live) live(); }
 function stopAll() { unsub.forEach(f => { try { f(); } catch (e) { } }); unsub = []; }
 
@@ -155,8 +208,23 @@ function keTab(id) {
   t.f();
 }
 function judul() {
+  if (ROLE === 'guru') {
+    if (AKTIF && KELAS.length && !kelasById(AKTIF)) { AKTIF = ''; localStorage.removeItem('arab-kelas'); }
+    $('#sub').textContent = 'Guru · ' + (AKTIF ? namaKelas(AKTIF) : KELAS.length > 1 ? 'Semua kelas' : namaKelas((KELAS[0] || {}).id));
+    const ks = urutKelas();
+    $('#hdr').innerHTML = ks.length > 1 ? `<select id="hKelas" aria-label="Pilih kelas" style="min-height:38px;padding:4px 8px;font-size:14px;max-width:170px"><option value="">Semua kelas</option>${ks.map(k => `<option value="${k.id}" ${k.id === AKTIF ? 'selected' : ''}>${esc(k.nama)}</option>`).join('')}</select>` : '';
+    if ($('#hKelas')) $('#hKelas').onchange = e => pilihKelas(e.target.value);
+    return;
+  }
   const m = ROLE === 'murid' ? muridById(ME.sid) : null;
-  $('#sub').textContent = [CONF.kelas || '', ROLE === 'guru' ? 'Guru' : m ? m.nama : ''].filter(Boolean).join(' · ');
+  $('#hdr').innerHTML = '';
+  $('#sub').textContent = [namaKelas(KID), m ? m.nama : ''].filter(Boolean).join(' · ');
+  // Murid dipindah guru ke kelas lain: perlu kode kelas yang baru
+  if (m && m.kelas && KID && m.kelas !== KID) { stopAll(); live = null; $('#nav').style.display = 'none'; viewGabung('Anda sudah dipindah ke kelas lain. Masukkan kode kelas yang baru.'); }
+}
+function pilihKelas(k) {
+  AKTIF = k || ''; if (AKTIF) localStorage.setItem('arab-kelas', AKTIF); else localStorage.removeItem('arab-kelas');
+  absenDraft = null; judul(); if (curTab) keTab(curTab);
 }
 
 // =================================================================
@@ -191,22 +259,30 @@ function mulaiMurid(u) {
   ROLE = 'murid'; ME = { uid: u.uid };
   if (pendingKode) { const k = pendingKode; pendingKode = null; return daftarKode(k); }
   say('<div class="empty">Memuat…</div>');
-  fb.db.collection('akses').doc(u.uid).get().then(a => {
+  fb.db.collection('akses').doc(u.uid).get().then(async a => {
     if (!a.exists) return viewGabung();
+    if (!(await cekKode(a.data().kode))) return viewGabung('Kode kelas sudah tidak berlaku. Masukkan kode yang baru.');
     if (!a.data().sid) return pilihNama();
     ME.sid = a.data().sid; jalankanMurid();
   }).catch(e => viewGabung(errTeks(e)));
 }
+async function cekKode(k) {
+  if (!kodeOk(String(k || ''))) return false;
+  try { const d = await fb.db.collection('kode').doc(k).get(); if (!d.exists) return false; KID = d.data().kid; return true; }
+  catch (e) { return false; }
+}
 async function daftarKode(k) {
+  if (!kodeOk(k)) return viewGabung('Kode kelas salah. Periksa lagi kodenya.');
   try {
     await fb.db.collection('akses').doc(fb.auth.currentUser.uid).set({ kode: k, sid: '', t: Date.now() });
+    if (!(await cekKode(k))) return viewGabung('Kode kelas salah. Periksa lagi kodenya.');
     pilihNama();
   } catch (e) { viewGabung(e.code && e.code.includes('permission') ? 'Kode kelas salah. Periksa lagi kodenya.' : errTeks(e)); }
 }
 async function pilihNama() {
   say('<div class="empty">Memuat daftar nama…</div>');
   let list;
-  try { list = (await fb.db.collection('murid').get()).docs.map(d => Object.assign({ id: d.id }, d.data())).sort((a, b) => a.nama.localeCompare(b.nama, 'id')); }
+  try { list = (await fb.db.collection('murid').get()).docs.map(d => Object.assign({ id: d.id }, d.data())).filter(m => m.kelas === KID).sort((a, b) => a.nama.localeCompare(b.nama, 'id')); }
   catch (e) { return viewGabung('Kode kelas sudah tidak berlaku. Masukkan kode yang baru.'); }
   say(`<h2>Pilih nama Anda</h2>
     <input id="nCari" placeholder="cari nama…" autocomplete="off">
@@ -274,8 +350,8 @@ async function cekGuru(u) {
   $('#x').onclick = keluar;
 }
 function keluar() {
-  stopAll(); ROLE = null; ME = {}; live = null;
-  MURID = []; MATERI = []; KATA = []; ABSEN = []; NILAI = []; HASIL = []; PROG = {};
+  stopAll(); ROLE = null; ME = {}; live = null; KID = ''; $('#hdr').innerHTML = '';
+  MURID = []; MATERI = []; KATA = []; ABSEN = []; NILAI = []; HASIL = []; PROG = {}; KELAS = [];
   $('#nav').style.display = 'none'; tutupSheet();
   fb.auth.signOut();
 }
@@ -283,11 +359,34 @@ function keluar() {
 // ---------- langganan data ----------
 function langganan(putus) {
   const db = fb.db, ambil = s => s.docs.map(d => Object.assign({ id: d.id }, d.data()));
-  unsub.push(db.collection('config').doc('umum').onSnapshot(d => { CONF = d.exists ? d.data() : {}; judul(); }, () => { }));
+  unsub.push(db.collection('config').doc('umum').onSnapshot(d => { CONF = d.exists ? d.data() : {}; }, () => { }));
+  unsub.push(db.collection('kelas').onSnapshot(s => {
+    KELAS = ambil(s);
+    if (ROLE === 'guru' && !s.docs.length && !(s.metadata && s.metadata.fromCache)) migrasiKelas();
+    judul(); segarkan();
+  }, putus));
   unsub.push(db.collection('murid').onSnapshot(s => { MURID = ambil(s); judul(); segarkan(); }, putus));
   unsub.push(db.collection('materi').onSnapshot(s => { MATERI = ambil(s); segarkan(); }, putus));
   unsub.push(db.collection('kata').onSnapshot(s => { KATA = ambil(s); segarkan(); }, putus));
   unsub.push(db.collection('absen').onSnapshot(s => { ABSEN = ambil(s); segarkan(); }, putus));
+}
+// Data versi pertama (satu kelas) dipindahkan ke "kelas pertama"; kode kelas lama tetap berlaku
+let migrasiJalan = false;
+async function migrasiKelas() {
+  if (migrasiJalan) return; migrasiJalan = true;
+  try {
+    const db = fb.db, now = Date.now(), kref = db.collection('kelas').doc(), kid = kref.id;
+    let kode = '', nama = '';
+    try { const d = await db.collection('config').doc('rahasia').get(); kode = d.exists ? d.data().kode || '' : ''; } catch (e) { }
+    try { const d = await db.collection('config').doc('umum').get(); nama = d.exists ? d.data().kelas || '' : ''; } catch (e) { }
+    const [ms, mt, ab] = await Promise.all(['murid', 'materi', 'absen'].map(c => db.collection(c).get()));
+    const ops = [b => b.set(kref, { nama: nama || 'Kelas 1', urut: 1, t: now })];
+    if (kodeOk(kode)) ops.push(b => b.set(db.collection('kode').doc(kode), { kid }));
+    ms.docs.forEach(d => { if (!d.data().kelas) ops.push(b => b.update(d.ref || db.collection('murid').doc(d.id), { kelas: kid })); });
+    mt.docs.forEach(d => { if (!d.data().kelas) ops.push(b => b.update(d.ref || db.collection('materi').doc(d.id), { kelas: [kid] })); });
+    ab.docs.forEach(d => { const a = d.data(); if (a.kelas) return; ops.push(b => b.set(db.collection('absen').doc(kid + '_' + d.id), Object.assign({}, a, { kelas: kid, tgl: d.id }))); ops.push(b => b.delete(d.ref || db.collection('absen').doc(d.id))); });
+    for (let i = 0; i < ops.length; i += 400) { const b = db.batch(); ops.slice(i, i + 400).forEach(f => f(b)); await b.commit(); }
+  } catch (e) { migrasiJalan = false; toast('Gagal menyiapkan kelas: ' + errTeks(e)); }
 }
 function mulaiGuru(u, admin) {
   ROLE = 'guru'; ME = { uid: u.uid, email: (u.email || '').toLowerCase(), admin };
@@ -329,12 +428,12 @@ function jalankanMurid() {
 // =================================================================
 function viewMateri() {
   live = viewMateri;
-  const list = urutMateri();
+  const list = materiTampil(), semuaK = ROLE === 'guru' && !AKTIF && KELAS.length > 1;
   say(`${ROLE === 'guru' ? `<button class="w100" id="mFoto">📷 Tambah materi dari foto</button>
       <button class="o w100" id="mBaru" style="margin:8px 0 12px">✍️ Tulis materi sendiri</button>` : ''}
     <div class="c">${list.map(m => {
       const n = kataMateri(m.id).length;
-      return `<div class="row" data-id="${m.id}"><div class="g"><b dir="auto">${esc(m.judul || 'Tanpa judul')}</b><div class="mu">${n} kosakata${m.urut != null ? ` · Pelajaran ${esc(m.urut)}` : ''}</div></div><span class="mu">›</span></div>`;
+      return `<div class="row" data-id="${m.id}"><div class="g"><b dir="auto">${esc(m.judul || 'Tanpa judul')}</b><div class="mu">${n} kosakata${m.urut != null ? ` · Pelajaran ${esc(m.urut)}` : ''}${semuaK ? ' · ' + esc((m.kelas || []).map(namaKelas).filter(Boolean).join(', ') || 'belum ada kelas') : ''}</div></div><span class="mu">›</span></div>`;
     }).join('') || `<div class="empty">${ROLE === 'guru' ? 'Belum ada materi. Ketuk <b>📷 Tambah materi dari foto</b>.' : 'Guru belum menambahkan materi.'}</div>`}</div>`);
   $$('#app .row[data-id]').forEach(r => r.onclick = () => viewMateriDetail(r.dataset.id));
   if (ROLE === 'guru') { $('#mFoto').onclick = () => viewImpor(); $('#mBaru').onclick = () => editMateri(null); }
@@ -348,7 +447,8 @@ function viewMateriDetail(id) {
   say(`<button class="o sm" id="back">‹ Daftar materi</button>
     <h2 dir="auto" style="margin-top:10px">${esc(m.judul || 'Tanpa judul')}</h2>
     ${ROLE === 'guru' ? `<div class="r" style="margin-bottom:10px"><button class="o sm" id="mEdit">✏️ Ubah</button><button class="o sm" id="mTambah">📷 Tambah dari foto</button></div>` : ''}
-    <div class="c isi">${renderIsi(m.isi)}</div>
+    <div class="mu" style="margin-bottom:4px">🔊 Ketuk teks Arab untuk mendengar pengucapannya.</div>
+    <div class="c isi">${renderIsi(m.isi)}</div>${infoSuaraHtml()}
     <div class="c"><h2>Kosakata materi ini (${kata.length})</h2>
       ${kata.length >= 4 ? `<button class="w100" id="mLat" style="margin-bottom:8px">✏️ Latihan kosakata materi ini</button>` : ''}
       <div id="mKata">${daftarKataHtml(kata, ROLE === 'murid' ? ME.sid : null)}</div></div>`);
@@ -361,6 +461,7 @@ function editMateri(m) {
   live = null;
   say(`<h2>${m ? 'Ubah materi' : 'Materi baru'}</h2>
     <label>Judul</label><input id="eJudul" dir="auto" value="${esc(m ? m.judul : '')}">
+    <label>Untuk kelas</label><div class="chips" id="eKelas">${urutKelas().map(k => `<button type="button" data-k="${k.id}" class="${(m ? m.kelas || [] : AKTIF ? [AKTIF] : KELAS.map(x => x.id)).includes(k.id) ? 'on' : ''}">${esc(k.nama)}</button>`).join('')}</div>
     <label>Nomor pelajaran (untuk urutan, boleh kosong)</label><input id="eUrut" type="number" inputmode="numeric" value="${esc(m && m.urut != null ? m.urut : '')}">
     <label>Isi materi</label><textarea id="eIsi" dir="auto" style="min-height:260px">${esc(m ? m.isi : '')}</textarea>
     <div class="mu">Tanda: <b># </b>judul bagian · <b>- </b>butir daftar · <b>&gt; </b>terjemahan · <b>**tebal**</b></div>
@@ -369,12 +470,15 @@ function editMateri(m) {
     <button class="w100" id="eSimpan" style="margin-top:10px">Simpan</button>
     ${m ? '<button class="d w100" id="eHapus" style="margin-top:8px">Hapus materi</button>' : ''}
     <button class="o w100" id="eBatal" style="margin-top:8px">Batal</button>`);
+  $$('#eKelas button').forEach(b => b.onclick = () => b.classList.toggle('on'));
   $('#ePrev').onclick = () => $('#ePrevBox').innerHTML = `<div class="c isi" style="margin-top:8px">${renderIsi($('#eIsi').value)}</div>`;
   $('#eBatal').onclick = () => m ? viewMateriDetail(m.id) : viewMateri();
   $('#eSimpan').onclick = async () => {
     const judulM = $('#eJudul').value.trim(), u = $('#eUrut').value.trim();
     if (!judulM) return toast('Isi judul');
-    const data = { judul: judulM, isi: $('#eIsi').value, urut: u === '' ? null : Number(u), tu: Date.now() };
+    const kelas = $$('#eKelas button.on').map(b => b.dataset.k);
+    if (!kelas.length) return toast('Pilih minimal satu kelas');
+    const data = { judul: judulM, isi: $('#eIsi').value, urut: u === '' ? null : Number(u), kelas, tu: Date.now() };
     try {
       if (m) { await fb.db.collection('materi').doc(m.id).update(data); viewMateriDetail(m.id); }
       else { const r = await fb.db.collection('materi').add(Object.assign(data, { t: Date.now() })); viewMateriDetail(r.id); }
@@ -422,8 +526,9 @@ function viewImporCek() {
   say(`<button class="o sm" id="back">‹ Kembali</button>
     <h2 style="margin-top:10px">Periksa sebelum disimpan</h2>
     <div class="c">
-      <label>Simpan ke</label><select id="pTuju"><option value="">Materi baru</option>${urutMateri().map(m => `<option value="${m.id}" ${m.id === I.mid ? 'selected' : ''}>Tambahkan ke: ${esc(m.judul)}</option>`).join('')}</select>
-      <div id="pJudulBox"><label>Judul materi</label><input id="pJudul" dir="auto" value="${esc(I.judul)}"></div>
+      <label>Simpan ke</label><select id="pTuju"><option value="">Materi baru</option>${materiTampil().map(m => `<option value="${m.id}" ${m.id === I.mid ? 'selected' : ''}>Tambahkan ke: ${esc(m.judul)}</option>`).join('')}</select>
+      <div id="pJudulBox"><label>Judul materi</label><input id="pJudul" dir="auto" value="${esc(I.judul)}">
+        <div class="mu" style="margin-top:4px">Untuk kelas: <b>${esc(AKTIF ? namaKelas(AKTIF) : KELAS.map(k => k.nama).join(', '))}</b> (bisa diubah lewat ✏️ Ubah setelah disimpan)</div></div>
       <label>Isi materi <span class="mu">(bisa diubah)</span></label>
       <textarea id="pIsi" dir="auto" style="min-height:160px">${esc(I.isi)}</textarea>
       <details style="margin-top:6px"><summary>👁️ Lihat tampilan materi</summary><div class="prev isi" id="pPrev">${renderIsi(I.isi)}</div></details>
@@ -456,7 +561,7 @@ function viewImporCek() {
         const m = MATERI.find(x => x.id === tujuan);
         await db.collection('materi').doc(tujuan).update({ isi: [m && m.isi, I.isi].filter(Boolean).join('\n\n'), tu: now });
       } else {
-        const r = await db.collection('materi').add({ judul: $('#pJudul').value.trim(), isi: I.isi, urut: MATERI.length + 1, t: now, tu: now });
+        const r = await db.collection('materi').add({ judul: $('#pJudul').value.trim(), isi: I.isi, urut: MATERI.length + 1, kelas: AKTIF ? [AKTIF] : KELAS.map(k => k.id), t: now, tu: now });
         mid = r.id;
       }
       const ops = [];
@@ -485,10 +590,10 @@ function daftarKataHtml(list, sid) {
     return `<div class="kr" data-id="${w.id}">${dot}<div class="g"><div class="mu" style="font-size:14px;color:var(--tx)">${esc(w.arti)}</div><span class="tag ${w.jenis}">${JENIS[w.jenis] || ''}</span>${w.lain ? ` <span class="mu">${lainLabel(w)}: <span class="ar" style="font-size:18px">${esc(w.lain)}</span></span>` : ''}</div><div class="ar">${esc(tampilKata(w))}</div></div>`;
   }).join('') || '<div class="empty">Belum ada kosakata.</div>';
 }
-function pasangKlikKata(sel) { $$(sel + ' .kr').forEach(r => r.onclick = () => detailKata(r.dataset.id)); }
+function pasangKlikKata(sel) { $$(sel + ' .kr').forEach(r => r.onclick = () => { const w = KATA.find(x => x.id === r.dataset.id); if (w) ucap(tampilKata(w)); detailKata(r.dataset.id); }); }
 function viewKamus() {
   live = viewKamus;
-  const semua = [...KATA].sort(cmpKata);
+  const semua = kataTampil().sort(cmpKata);
   const q = kamusQ.trim(), nq = norm(q), lq = q.toLowerCase();
   const list = semua.filter(w => (!kamusM || (w.m || []).includes(kamusM)) && (!q || (nq && norm(w.kata + (w.lain || '') + (w.mashdar || '') + (w.amr || '')).includes(nq)) || String(w.arti).toLowerCase().includes(lq)));
   const grup = {}; list.forEach(w => (grup[hurufAwal(w)] = grup[hurufAwal(w)] || []).push(w));
@@ -496,8 +601,8 @@ function viewKamus() {
   const sid = ROLE === 'murid' ? ME.sid : null, p = sid ? prog(sid) : null;
   const hafal = p ? semua.filter(w => dikuasai(p[w.id])).length : 0;
   say(`<div class="r" style="margin-bottom:8px"><input id="kQ" type="search" placeholder="Cari kata atau arti…" value="${esc(kamusQ)}" aria-label="Cari"></div>
-    <select id="kM" style="margin-bottom:8px"><option value="">Semua materi</option>${urutMateri().map(m => `<option value="${m.id}" ${m.id === kamusM ? 'selected' : ''}>${esc(m.judul)}</option>`).join('')}</select>
-    <div class="mu">${semua.length} kosakata, urut huruf hijaiyyah${p ? ` · ${hafal} sudah hafal <span class="dot ok" style="display:inline-block"></span>` : ''}</div>
+    <select id="kM" style="margin-bottom:8px"><option value="">Semua materi</option>${materiTampil().map(m => `<option value="${m.id}" ${m.id === kamusM ? 'selected' : ''}>${esc(m.judul)}</option>`).join('')}</select>
+    <div class="mu">${semua.length} kosakata, urut huruf hijaiyyah${p ? ` · ${hafal} sudah hafal <span class="dot ok" style="display:inline-block"></span>` : ''} · ketuk kata untuk mendengar 🔊</div>
     ${ROLE === 'guru' ? '<div class="r" style="margin:8px 0"><button class="o sm" id="kTambah">+ Tambah kata</button><button class="o sm" id="kWord">⬇️ Unduh Word</button></div>' : ''}
     ${huruf.length > 1 ? `<div class="huruf">${huruf.map(h => `<button data-h="${h}">${h}</button>`).join('')}</div>` : ''}
     <div id="kList">${huruf.map(h => `<div class="hh ar" id="h-${h}">${h}</div><div class="c" style="padding:4px 10px">${daftarKataHtml(grup[h], sid)}</div>`).join('') || `<div class="empty">${q || kamusM ? 'Tidak ada yang cocok.' : 'Belum ada kosakata.'}</div>`}</div>`);
@@ -516,10 +621,12 @@ function viewKamus() {
 }
 function detailKata(id) {
   const w = KATA.find(x => x.id === id); if (!w) return;
-  const baris = (l, v, ar) => v ? `<tr><td>${l}</td><td class="${ar ? 'ar' : ''}">${esc(v)}</td></tr>` : '';
+  const baris = (l, v, ar) => v ? `<tr><td>${l}</td><td><span class="${ar ? 'ar' : ''}">${esc(v)}</span>${ar ? ` <span style="white-space:nowrap">${tombolUcap(v)}</span>` : ''}</td></tr>` : '';
   const mat = (w.m || []).map(mid => MATERI.find(m => m.id === mid)).filter(Boolean);
   const s = ROLE === 'murid' ? prog(ME.sid)[w.id] : null;
-  bukaSheet(`<div style="text-align:center"><div class="ar" style="font-size:42px;line-height:1.7">${esc(tampilKata(w))}</div><span class="tag ${w.jenis}">${JENIS[w.jenis]}</span></div>
+  bukaSheet(`<div style="text-align:center"><div class="ar" style="font-size:42px;line-height:1.7;cursor:pointer" data-ucap="${esc(tampilKata(w))}">${esc(tampilKata(w))}</div><span class="tag ${w.jenis}">${JENIS[w.jenis]}</span>
+      <div class="r" style="justify-content:center;margin-top:8px"><button class="o f0" data-ucap="${esc(tampilKata(w))}">🔊 Dengarkan</button><button class="o f0" data-ucap="${esc(tampilKata(w))}" data-pelan="1">🐢 Pelan</button></div></div>
+    ${infoSuaraHtml()}
     <table class="f" style="margin-top:10px">${baris('Arti', w.arti)}${baris(lainLabel(w), w.lain, 1)}${baris('Mashdar', w.mashdar, 1)}${baris("Fi'il amr", w.amr, 1)}${baris('Huruf jarr', w.jarr, 1)}</table>
     ${mat.length ? `<div class="mu" style="margin-top:8px">Materi: ${mat.map(m => esc(m.judul)).join(', ')}</div>` : ''}
     ${s ? `<div class="mu" style="margin-top:4px">Latihan: benar ${s[0]}×, salah ${s[1]}× · ${dikuasai(s) ? '✅ sudah hafal' : 'sedang dihafal'}</div>` : ''}
@@ -578,7 +685,7 @@ async function unduhWord(list) {
   const head = `<w:tr><w:trPr><w:tblHeader/></w:trPr>${H.map((h, i) => cell(i, pLat(h, { b: 1, c: 1 }), 1)).join('')}</w:tr>`;
   const rows = list.map((w, n) => `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cell(0, pLat(String(n + 1), { c: 1 }))}${cell(1, pAr(w.kata))}${cell(2, pLat(JENIS[w.jenis] || w.jenis, { c: 1 }))}${cell(3, pAr(w.lain))}${cell(4, pAr(w.mashdar))}${cell(5, pAr(w.amr))}${cell(6, pAr(w.jarr))}${cell(7, pLat(w.arti))}</w:tr>`).join('');
   const b = '<w:top w:val="single" w:sz="6" w:color="999999"/><w:left w:val="single" w:sz="6" w:color="999999"/><w:bottom w:val="single" w:sz="6" w:color="999999"/><w:right w:val="single" w:sz="6" w:color="999999"/><w:insideH w:val="single" w:sz="4" w:color="BBBBBB"/><w:insideV w:val="single" w:sz="4" w:color="BBBBBB"/>';
-  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${pLat('Daftar Kosa Kata Bahasa Arab', { b: 1, c: 1, s: 32 })}${pLat(`${CONF.kelas ? CONF.kelas + ' · ' : ''}${list.length} kosa kata, diurutkan menurut huruf hijaiyyah`, { c: 1, s: 20 })}<w:tbl><w:tblPr><w:tblW w:w="15800" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders>${b}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${W.map(x => `<w:gridCol w:w="${x}"/>`).join('')}</w:tblGrid>${head}${rows}</w:tbl><w:p/><w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="720" w:right="520" w:bottom="720" w:left="520" w:header="400" w:footer="400" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${pLat('Daftar Kosa Kata Bahasa Arab', { b: 1, c: 1, s: 32 })}${pLat(`${AKTIF ? namaKelas(AKTIF) + ' · ' : ''}${list.length} kosa kata, diurutkan menurut huruf hijaiyyah`, { c: 1, s: 20 })}<w:tbl><w:tblPr><w:tblW w:w="15800" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders>${b}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${W.map(x => `<w:gridCol w:w="${x}"/>`).join('')}</w:tblGrid>${head}${rows}</w:tbl><w:p/><w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="720" w:right="520" w:bottom="720" w:left="520" w:header="400" w:footer="400" w:gutter="0"/></w:sectPr></w:body></w:document>`;
   const z = new JSZip();
   z.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
   z.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
@@ -603,8 +710,8 @@ let Q = null;
 function kumpulanKata(sumber) {
   if (sumber.startsWith('m:')) return kataMateri(sumber.slice(2));
   if (sumber.startsWith('ids:')) { const s = new Set(sumber.slice(4).split(',')); return KATA.filter(w => s.has(w.id)); }
-  if (sumber === 'belum' && ROLE === 'murid') { const p = prog(ME.sid); return KATA.filter(w => !dikuasai(p[w.id])); }
-  return [...KATA];
+  if (sumber === 'belum' && ROLE === 'murid') { const p = prog(ME.sid); return kataTampil().filter(w => !dikuasai(p[w.id])); }
+  return kataTampil();
 }
 function namaSumber(sumber) {
   if (sumber.startsWith('m:')) { const m = MATERI.find(x => x.id === sumber.slice(2)); return m ? m.judul : 'Materi'; }
@@ -617,7 +724,7 @@ function viewLatihanAwal(o) {
   const pool = kumpulanKata(LAT.sumber);
   const tipeOk = Object.keys(TIPE).filter(t => !TIPE[t].ok || pool.filter(TIPE[t].ok).length >= 4 && KATA.filter(TIPE[t].ok).length >= 4);
   if (!tipeOk.includes(LAT.tipe)) LAT.tipe = 'campur';
-  const sumberOpts = [['semua', 'Semua kosakata'], ...(ROLE === 'murid' ? [['belum', 'Kata yang belum hafal']] : []), ...urutMateri().map(m => ['m:' + m.id, m.judul])];
+  const sumberOpts = [['semua', 'Semua kosakata'], ...(ROLE === 'murid' ? [['belum', 'Kata yang belum hafal']] : []), ...materiTampil().map(m => ['m:' + m.id, m.judul])];
   if (LAT.sumber.startsWith('ids:')) sumberOpts.unshift([LAT.sumber, 'Ulang kata yang salah']);
   say(`<h2>✏️ Latihan</h2>
     ${ROLE === 'guru' ? '<div class="mu" style="margin-bottom:8px">Mode coba: hasil latihan guru tidak disimpan.</div>' : ''}
@@ -638,10 +745,10 @@ function viewLatihanAwal(o) {
   $$('#lN button').forEach(b => b.onclick = () => viewLatihanAwal({ n: +b.dataset.n }));
   $('#lMulai').onclick = mulaiLatihan;
 }
-function riwayatLatihanHtml(list, maks) {
+function riwayatLatihanHtml(list, maks, hapus) {
   list = [...list].sort((a, b) => b.t - a.t).slice(0, maks);
   if (!list.length) return '';
-  return `<div class="c"><h2>Latihan terakhir</h2>${list.map(h => `<div class="row" style="cursor:default"><div class="g"><b>${esc(h.sumber || '')}</b><div class="mu">${esc((TIPE[h.mode] || {}).n || h.mode)} · ${fmtWaktu(h.t)}</div></div><b style="font-size:18px">${h.nilai}</b><span class="mu">${h.benar}/${h.total}</span></div>`).join('')}</div>`;
+  return `<div class="c"><h2>Latihan terakhir</h2>${list.map(h => `<div class="row" style="cursor:default"><div class="g"><b>${esc(h.sumber || '')}</b><div class="mu">${esc((TIPE[h.mode] || {}).n || h.mode)} · ${fmtWaktu(h.t)}</div></div><b style="font-size:18px">${h.nilai}</b><span class="mu">${h.benar}/${h.total}</span>${hapus ? `<button class="o sm f0 hapusH" data-h="${h.id}" aria-label="Hapus latihan ini">🗑</button>` : ''}</div>`).join('')}</div>`;
 }
 // Bentuk satu soal pilihan ganda; null bila pilihan pengecohnya kurang
 function buatSoal(w, tipe) {
@@ -682,7 +789,7 @@ function mulaiLatihan() {
 }
 function infoKataHtml(w) {
   const bag = [w.arti && esc(w.arti), w.lain && `${lainLabel(w)}: <span class="ar" style="font-size:20px">${esc(w.lain)}</span>`, w.mashdar && `Mashdar: <span class="ar" style="font-size:20px">${esc(w.mashdar)}</span>`, w.amr && `Amr: <span class="ar" style="font-size:20px">${esc(w.amr)}</span>`].filter(Boolean);
-  return `<div class="c" style="margin-top:10px;text-align:center"><span class="ar" style="font-size:28px">${esc(tampilKata(w))}</span><div class="mu">${bag.join(' · ')}</div></div>`;
+  return `<div class="c" style="margin-top:10px;text-align:center"><span class="ar" style="font-size:28px">${esc(tampilKata(w))}</span> ${tombolUcap(tampilKata(w))}<div class="mu">${bag.join(' · ')}</div></div>`;
 }
 function tampilSoal() {
   live = null;
@@ -690,6 +797,7 @@ function tampilSoal() {
   const atas = `<div class="r" style="align-items:center;margin-bottom:8px"><div class="bar"><i style="width:${Q.i / n * 100}%"></i></div><span class="f0 mu">${Q.i + 1}/${n}</span><button class="o sm f0" id="qStop">Berhenti</button></div>`;
   if (s.tipe === 'kartu') {
     say(`${atas}<div class="kartu" id="qKartu"><div class="ar" style="font-size:46px;line-height:1.8">${esc(tampilKata(s.w))}</div><span class="tag ${s.w.jenis}">${JENIS[s.w.jenis]}</span>
+      <div style="margin-top:8px">${tombolUcap(tampilKata(s.w))}</div>
       <div id="qBalik" style="margin-top:14px"><button class="o" id="qLihat">👀 Lihat arti</button></div></div>
       <div id="qNilai"></div>`);
     $('#qLihat').onclick = () => {
@@ -699,7 +807,7 @@ function tampilSoal() {
       $('#qBelum').onclick = () => jawabSoal(false); $('#qHafal').onclick = () => jawabSoal(true);
     };
   } else {
-    say(`${atas}<div class="soal"><div class="mu">${esc(s.tanya)}</div><div class="${s.qAr ? 'q ar' : 'ql'}">${esc(s.q)}</div></div>
+    say(`${atas}<div class="soal"><div class="mu">${esc(s.tanya)}</div><div class="${s.qAr ? 'q ar' : 'ql'}">${esc(s.q)}</div>${s.qAr ? tombolUcap(s.q) : ''}</div>
       <div class="opsi" id="qOpsi">${s.opsi.map((o, i) => `<button data-i="${i}" class="${s.oAr ? 'ar' : ''}">${esc(o)}</button>`).join('')}</div><div id="qInfo"></div>`);
     $$('#qOpsi button').forEach(b => b.onclick = () => {
       const pilih = s.opsi[+b.dataset.i], benar = pilih === s.jawab;
@@ -753,12 +861,18 @@ const ABS = { H: 'Hadir', I: 'Izin', S: 'Sakit', A: 'Alpa' };
 let absenTgl = today(), absenDraft = null;
 function viewAbsen() {
   live = null;
-  const doc = ABSEN.find(a => a.id === absenTgl);
-  if (!absenDraft || absenDraft.tgl !== absenTgl) absenDraft = { tgl: absenTgl, h: Object.assign({}, doc ? doc.h : {}), catatan: doc ? doc.catatan || '' : '' };
-  const D = absenDraft, ms = urutMurid();
+  const kid = AKTIF || (KELAS.length === 1 ? KELAS[0].id : '');
+  if (!kid) {
+    say(`<div class="c"><h2>Absensi kelas mana?</h2><div class="chips">${urutKelas().map(k => `<button data-k="${k.id}">${esc(k.nama)}</button>`).join('') || '<div class="empty">Belum ada kelas.</div>'}</div></div>`);
+    $$('#app .chips button').forEach(b => b.onclick = () => pilihKelas(b.dataset.k));
+    return;
+  }
+  const docId = kid + '_' + absenTgl, doc = ABSEN.find(a => a.id === docId);
+  if (!absenDraft || absenDraft.id !== docId) absenDraft = { id: docId, h: Object.assign({}, doc ? doc.h : {}), catatan: doc ? doc.catatan || '' : '' };
+  const D = absenDraft, ms = muridUntuk(kid);
   const hitung = s => Object.values(D.h).filter(v => v === s).length;
-  const riw = [...ABSEN].sort((a, b) => b.id.localeCompare(a.id)).slice(0, 30);
-  say(`<div class="c"><label style="margin-top:0">Tanggal</label><input type="date" id="aTgl" value="${absenTgl}">
+  const riw = ABSEN.filter(a => a.kelas === kid).sort((a, b) => tglA(b).localeCompare(tglA(a))).slice(0, 30);
+  say(`<div class="c"><div style="font-weight:700">${esc(namaKelas(kid))}</div><label>Tanggal</label><input type="date" id="aTgl" value="${absenTgl}">
       <div class="mu" style="margin-top:4px">${fmtTgl(absenTgl)} ${doc ? '· sudah tersimpan' : '· belum diisi'}</div>
       <div class="r" style="margin-top:8px"><button class="o sm" id="aSemua">✓ Semua hadir</button></div></div>
     <div class="c">${ms.map(m => `<div style="padding:8px 0;border-top:1px solid var(--bd)"><div style="margin-bottom:4px"><b>${esc(m.nama)}</b></div><div class="seg" data-sid="${m.id}">${Object.keys(ABS).map(k => `<button data-k="${k}" class="${k} ${D.h[m.id] === k ? 'on' : ''}">${ABS[k]}</button>`).join('')}</div></div>`).join('') || '<div class="empty">Belum ada murid. Tambahkan di menu 👥 Murid.</div>'}
@@ -766,18 +880,18 @@ function viewAbsen() {
       <div class="mu" style="margin-top:8px" id="aHit">Hadir ${hitung('H')} · Izin ${hitung('I')} · Sakit ${hitung('S')} · Alpa ${hitung('A')} · Belum ${ms.length - Object.keys(D.h).filter(k => muridById(k)).length}</div>
       <button class="w100" id="aSimpan" style="margin-top:10px">💾 Simpan absensi</button>
       ${doc ? '<button class="o w100" id="aHapus" style="margin-top:8px">Hapus absensi tanggal ini</button>' : ''}</div>
-    <div class="c"><h2>Riwayat absensi</h2>${riw.map(a => { const v = Object.values(a.h || {}); return `<div class="row" data-t="${a.id}"><div class="g"><b>${fmtTgl(a.id)}</b><div class="mu">Hadir ${v.filter(x => x === 'H').length} · Izin ${v.filter(x => x === 'I').length} · Sakit ${v.filter(x => x === 'S').length} · Alpa ${v.filter(x => x === 'A').length}${a.catatan ? ' · ' + esc(a.catatan) : ''}</div></div><span class="mu">›</span></div>`; }).join('') || '<div class="empty">Belum ada.</div>'}</div>`);
+    <div class="c"><h2>Riwayat absensi</h2>${riw.map(a => { const v = Object.values(a.h || {}); return `<div class="row" data-t="${tglA(a)}"><div class="g"><b>${fmtTgl(tglA(a))}</b><div class="mu">Hadir ${v.filter(x => x === 'H').length} · Izin ${v.filter(x => x === 'I').length} · Sakit ${v.filter(x => x === 'S').length} · Alpa ${v.filter(x => x === 'A').length}${a.catatan ? ' · ' + esc(a.catatan) : ''}</div></div><span class="mu">›</span></div>`; }).join('') || '<div class="empty">Belum ada.</div>'}</div>`);
   $('#aTgl').onchange = e => { absenTgl = e.target.value || today(); absenDraft = null; viewAbsen(); };
   $('#aSemua').onclick = () => { ms.forEach(m => D.h[m.id] = 'H'); viewAbsen(); };
   $('#aCat').oninput = e => D.catatan = e.target.value;
   $$('.seg[data-sid] button').forEach(b => b.onclick = () => { const sid = b.parentElement.dataset.sid; D.h[sid] = b.dataset.k; b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); $('#aHit').textContent = `Hadir ${hitung('H')} · Izin ${hitung('I')} · Sakit ${hitung('S')} · Alpa ${hitung('A')} · Belum ${ms.length - Object.keys(D.h).filter(k => muridById(k)).length}`; });
   $$('#app .row[data-t]').forEach(r => r.onclick = () => { absenTgl = r.dataset.t; absenDraft = null; viewAbsen(); });
   $('#aSimpan').onclick = async () => {
-    try { await fb.db.collection('absen').doc(absenTgl).set({ h: D.h, catatan: D.catatan.trim(), t: Date.now() }); toast('Absensi tersimpan'); setTimeout(viewAbsen, 300); } catch (e) { toast(errTeks(e)); }
+    try { await fb.db.collection('absen').doc(docId).set({ kelas: kid, tgl: absenTgl, h: D.h, catatan: D.catatan.trim(), t: Date.now() }); toast('Absensi tersimpan'); setTimeout(viewAbsen, 300); } catch (e) { toast(errTeks(e)); }
   };
   if ($('#aHapus')) $('#aHapus').onclick = async () => {
     if (!confirm(`Hapus absensi ${fmtTgl(absenTgl)}?`)) return;
-    try { await fb.db.collection('absen').doc(absenTgl).delete(); absenDraft = null; toast('Dihapus'); setTimeout(viewAbsen, 300); } catch (e) { toast(errTeks(e)); }
+    try { await fb.db.collection('absen').doc(docId).delete(); absenDraft = null; toast('Dihapus'); setTimeout(viewAbsen, 300); } catch (e) { toast(errTeks(e)); }
   };
 }
 
@@ -787,9 +901,9 @@ function viewAbsen() {
 function ringkas(sid) {
   const abs = ABSEN.filter(a => a.h && a.h[sid]), hadir = abs.filter(a => a.h[sid] === 'H').length;
   const hs = HASIL.filter(h => h.sid === sid).sort((a, b) => a.t - b.t);
-  const p = prog(sid), hafal = KATA.filter(w => dikuasai(p[w.id])).length;
+  const m = muridById(sid), kk = kataUntuk(m && m.kelas), p = prog(sid), hafal = kk.filter(w => dikuasai(p[w.id])).length;
   const rata = hs.length ? Math.round(hs.reduce((s, h) => s + h.nilai, 0) / hs.length) : null;
-  return { abs, hadir, persen: abs.length ? Math.round(hadir / abs.length * 100) : null, hs, rata, hafal, p };
+  return { abs, hadir, persen: abs.length ? Math.round(hadir / abs.length * 100) : null, hs, rata, hafal, total: kk.length, p };
 }
 function grafikHtml(hs) {
   const d = hs.slice(-20);
@@ -809,17 +923,18 @@ function progresHtml(sid) {
   return `<div class="stats">
       <div><b>${R.persen ?? '–'}${R.persen != null ? '%' : ''}</b><span>Kehadiran</span></div>
       <div><b>${R.rata ?? '–'}</b><span>Rata-rata latihan</span></div>
-      <div><b>${R.hafal}<small style="font-size:13px;color:var(--mu)">/${KATA.length}</small></b><span>Kata sudah hafal</span></div>
+      <div><b>${R.hafal}<small style="font-size:13px;color:var(--mu)">/${R.total}</small></b><span>Kata sudah hafal</span></div>
       <div><b>${R.hs.length}</b><span>Kali latihan</span></div></div>
-    <div class="bar" style="margin:6px 0 2px"><i style="width:${KATA.length ? R.hafal / KATA.length * 100 : 0}%;background:var(--ok)"></i></div>
+    <div class="bar" style="margin:6px 0 2px"><i style="width:${R.total ? R.hafal / R.total * 100 : 0}%;background:var(--ok)"></i></div>
     <div class="mu">Hafalan kosakata: kata dianggap hafal setelah dijawab benar minimal 2 kali dan jawaban terakhirnya benar.</div>
     <div class="c" style="margin-top:12px"><h2>Nilai latihan</h2>${grafikHtml(R.hs)}</div>
     <div class="c"><h2>Nilai dari guru</h2><div id="ngList">${ng.map(n => `<div class="row" data-n="${n.id}"><div class="g"><b>${esc(n.judul)}</b><div class="mu">${fmtTgl(n.tgl)}${n.catatan ? ' · ' + esc(n.catatan) : ''}</div></div><b style="font-size:20px">${esc(n.skor)}</b></div>`).join('') || '<div class="empty">Belum ada nilai.</div>'}</div>${ROLE === 'guru' ? '<button class="o w100" id="ngTambah" style="margin-top:6px">+ Tambah nilai</button>' : ''}</div>
     ${lemah.length ? `<div class="c"><h2>Kata yang sering salah</h2><div id="pLemah">${daftarKataHtml(lemah, null)}</div></div>` : ''}
     <div class="c"><h2>Kehadiran</h2>
       <div class="mu">Hadir ${R.hadir} · Izin ${R.abs.filter(a => a.h[sid] === 'I').length} · Sakit ${R.abs.filter(a => a.h[sid] === 'S').length} · Alpa ${R.abs.filter(a => a.h[sid] === 'A').length} (dari ${R.abs.length} pertemuan)</div>
-      ${[...R.abs].sort((a, b) => b.id.localeCompare(a.id)).slice(0, 10).map(a => `<div class="row" style="cursor:default"><div class="g">${fmtTgl(a.id)}</div><span class="tag ${a.h[sid] === 'H' ? 'ok' : a.h[sid] === 'A' ? 'no' : ''}">${ABS[a.h[sid]]}</span></div>`).join('')}</div>
-    ${riwayatLatihanHtml(R.hs, 10)}`;
+      ${[...R.abs].sort((a, b) => tglA(b).localeCompare(tglA(a))).slice(0, 10).map(a => `<div class="row" style="cursor:default"><div class="g">${fmtTgl(tglA(a))}</div><span class="tag ${a.h[sid] === 'H' ? 'ok' : a.h[sid] === 'A' ? 'no' : ''}">${ABS[a.h[sid]]}</span></div>`).join('')}</div>
+    ${riwayatLatihanHtml(R.hs, ROLE === 'guru' ? 50 : 10, ROLE === 'guru')}
+    ${ROLE === 'guru' && (R.hs.length || Object.keys(R.p).length) ? '<button class="o w100" id="pReset" style="margin-bottom:12px;color:var(--rd)">🗑 Hapus semua data latihan murid ini</button>' : ''}`;
 }
 function pasangProgres(sid) {
   pasangKlikKata('#pLemah');
@@ -843,13 +958,23 @@ function pasangProgres(sid) {
     if (n) $('#nDel').onclick = async () => { if (!confirm('Hapus nilai ini?')) return; try { await fb.db.collection('nilai').doc(n.id).delete(); tutupSheet(); } catch (e) { toast(errTeks(e)); } };
   };
   $('#ngTambah').onclick = () => form(null);
+  $$('.hapusH').forEach(b => b.onclick = async () => {
+    if (!confirm('Hapus hasil latihan ini? (Status hafalan kata tidak berubah. Untuk mengulang dari nol, pakai "Hapus semua data latihan murid ini".)')) return;
+    try { await fb.db.collection('hasil').doc(b.dataset.h).delete(); toast('Latihan dihapus'); } catch (e) { toast(errTeks(e)); }
+  });
+  if ($('#pReset')) $('#pReset').onclick = async () => {
+    const nm = (muridById(sid) || {}).nama || '';
+    if (!confirm(`Hapus SEMUA hasil latihan dan status hafalan ${nm}? Data ini tidak bisa dikembalikan.`)) return;
+    try { await hapusDocs([...HASIL.filter(h => h.sid === sid).map(h => fb.db.collection('hasil').doc(h.id)), fb.db.collection('progres').doc(sid)]); toast('Data latihan dihapus'); } catch (e) { toast(errTeks(e)); }
+  };
   $$('#ngList .row[data-n]').forEach(r => r.onclick = () => form(NILAI.find(x => x.id === r.dataset.n)));
 }
 function viewProgresSaya() {
   live = viewProgresSaya;
   const m = muridById(ME.sid);
   say(`<h2>📈 Perkembangan ${esc(m ? m.nama : '')}</h2>${progresHtml(ME.sid)}
-    <div class="c"><h2>Akun</h2><div class="mu">Masuk sebagai <b>${esc(m ? m.nama : '')}</b>${CONF.kelas ? ' · ' + esc(CONF.kelas) : ''}.</div>
+    ${infoSuaraHtml()}
+    <div class="c"><h2>Akun</h2><div class="mu">Masuk sebagai <b>${esc(m ? m.nama : '')}</b>${namaKelas(KID) ? ' · ' + esc(namaKelas(KID)) : ''}.</div>
       <button class="o w100" id="ganti" style="margin-top:8px">Bukan saya – ganti nama</button>
       <button class="o w100" id="out" style="margin-top:8px">Keluar</button></div>`);
   pasangProgres(ME.sid);
@@ -860,19 +985,21 @@ function viewProgresSaya() {
 // ---------- daftar murid (guru) ----------
 function viewMuridList() {
   live = viewMuridList;
-  const ms = urutMurid();
+  const ms = muridTampil(), semuaK = !AKTIF && KELAS.length > 1;
   say(`<div class="r" style="margin-bottom:10px"><button id="mTambah">+ Tambah murid</button></div>
-    <div class="c">${ms.map(m => { const R = ringkas(m.id); return `<div class="row" data-id="${m.id}"><div class="g"><b>${esc(m.nama)}</b><div class="mu">Hadir ${R.persen ?? '–'}${R.persen != null ? '%' : ''} · Latihan ${R.hs.length}× (rata-rata ${R.rata ?? '–'}) · Hafal ${R.hafal} kata</div></div><span class="mu">›</span></div>`; }).join('') || '<div class="empty">Belum ada murid.</div>'}</div>`);
+    <div class="c">${ms.map(m => { const R = ringkas(m.id); return `<div class="row" data-id="${m.id}"><div class="g"><b>${esc(m.nama)}</b>${semuaK ? ` <span class="tag">${esc(namaKelas(m.kelas) || 'tanpa kelas')}</span>` : ''}<div class="mu">Hadir ${R.persen ?? '–'}${R.persen != null ? '%' : ''} · Latihan ${R.hs.length}× (rata-rata ${R.rata ?? '–'}) · Hafal ${R.hafal} kata</div></div><span class="mu">›</span></div>`; }).join('') || '<div class="empty">Belum ada murid.</div>'}</div>`);
   $$('#app .row[data-id]').forEach(r => r.onclick = () => viewMuridDetail(r.dataset.id));
   $('#mTambah').onclick = () => {
-    bukaSheet(`<h2>Tambah murid</h2><label>Nama murid (satu nama per baris)</label><textarea id="tNama" style="min-height:160px" placeholder="Ahmad\nFatimah\nZaid"></textarea>
+    bukaSheet(`<h2>Tambah murid</h2><label>Kelas</label><select id="tKelas">${urutKelas().map(k => `<option value="${k.id}" ${k.id === AKTIF ? 'selected' : ''}>${esc(k.nama)}</option>`).join('')}</select>
+      <label>Nama murid (satu nama per baris)</label><textarea id="tNama" style="min-height:160px" placeholder="Ahmad\nFatimah\nZaid"></textarea>
       <button class="w100" id="tOk" style="margin-top:10px">Tambahkan</button><button class="o w100" id="tX" style="margin-top:8px">Batal</button>`);
     $('#tX').onclick = tutupSheet;
     $('#tOk').onclick = async () => {
-      const ada = new Set(MURID.map(m => m.nama.toLowerCase()));
+      const kid = $('#tKelas').value; if (!kid) return toast('Buat kelas dulu di ⚙️ Atur');
+      const ada = new Set(MURID.filter(m => m.kelas === kid).map(m => m.nama.toLowerCase()));
       const nama = [...new Set($('#tNama').value.split('\n').map(s => s.trim()).filter(Boolean))].filter(n => !ada.has(n.toLowerCase()));
       if (!nama.length) return toast('Tidak ada nama baru');
-      try { const b = fb.db.batch(); nama.forEach(n => b.set(fb.db.collection('murid').doc(), { nama: n, t: Date.now() })); await b.commit(); tutupSheet(); toast(`${nama.length} murid ditambahkan`); } catch (e) { toast(errTeks(e)); }
+      try { const b = fb.db.batch(); nama.forEach(n => b.set(fb.db.collection('murid').doc(), { nama: n, kelas: kid, t: Date.now() })); await b.commit(); tutupSheet(); toast(`${nama.length} murid ditambahkan`); } catch (e) { toast(errTeks(e)); }
     };
   };
 }
@@ -880,16 +1007,21 @@ function viewMuridDetail(sid) {
   live = () => viewMuridDetail(sid);
   const m = muridById(sid); if (!m) return viewMuridList();
   say(`<button class="o sm" id="back">‹ Daftar murid</button>
-    <h2 style="margin-top:10px">${esc(m.nama)}</h2>${progresHtml(sid)}
-    <div class="r"><button class="o" id="mUbah">Ubah nama</button><button class="d" id="mHapus">Hapus murid</button></div>`);
+    <h2 style="margin-top:10px">${esc(m.nama)}</h2><div class="mu" style="margin:-4px 0 8px">${esc(namaKelas(m.kelas) || 'Belum ada kelas')}</div>${progresHtml(sid)}
+    ${KELAS.length > 1 ? `<label>Pindah ke kelas</label><select id="mKelas">${urutKelas().map(k => `<option value="${k.id}" ${k.id === m.kelas ? 'selected' : ''}>${esc(k.nama)}</option>`).join('')}</select>` : ''}
+    <div class="r" style="margin-top:10px"><button class="o" id="mUbah">Ubah nama</button><button class="d" id="mHapus">Hapus murid</button></div>`);
+  if ($('#mKelas')) $('#mKelas').onchange = async e => {
+    if (!confirm(`Pindahkan ${m.nama} ke ${namaKelas(e.target.value)}? Murid perlu memasukkan kode kelas yang baru.`)) { e.target.value = m.kelas; return; }
+    try { await fb.db.collection('murid').doc(sid).update({ kelas: e.target.value }); toast('Murid dipindahkan'); } catch (er) { toast(errTeks(er)); }
+  };
   $('#back').onclick = viewMuridList;
   pasangProgres(sid);
   $('#mUbah').onclick = async () => { const n = prompt('Nama murid', m.nama); if (!n || !n.trim()) return; try { await fb.db.collection('murid').doc(sid).update({ nama: n.trim() }); } catch (e) { toast(errTeks(e)); } };
   $('#mHapus').onclick = async () => {
     if (!confirm(`Hapus ${m.nama} dari daftar murid? Riwayat latihan dan nilainya juga dihapus.`)) return;
     try {
-      const db = fb.db, refs = [db.collection('murid').doc(sid), db.collection('progres').doc(sid), ...HASIL.filter(h => h.sid === sid).map(h => db.collection('hasil').doc(h.id)), ...NILAI.filter(n => n.sid === sid).map(n => db.collection('nilai').doc(n.id))];
-      for (let i = 0; i < refs.length; i += 400) { const b = db.batch(); refs.slice(i, i + 400).forEach(r => b.delete(r)); await b.commit(); }
+      const db = fb.db;
+      await hapusDocs([db.collection('murid').doc(sid), db.collection('progres').doc(sid), ...HASIL.filter(h => h.sid === sid).map(h => db.collection('hasil').doc(h.id)), ...NILAI.filter(n => n.sid === sid).map(n => db.collection('nilai').doc(n.id))]);
       toast('Murid dihapus'); viewMuridList();
     } catch (e) { toast(errTeks(e)); }
   };
@@ -900,53 +1032,101 @@ function viewMuridDetail(sid) {
 // =================================================================
 async function viewAtur() {
   live = null;
-  let kode = '', guruLain = [];
-  try { const d = await fb.db.collection('config').doc('rahasia').get(); kode = d.exists ? d.data().kode || '' : ''; } catch (e) { }
+  let KODE = {}, guruLain = [];
+  try { (await fb.db.collection('kode').get()).docs.forEach(d => KODE[d.data().kid] = d.id); } catch (e) { }
   if (ME.admin) try { const d = await fb.db.collection('config').doc('guru').get(); guruLain = d.exists ? d.data().emails || [] : []; } catch (e) { }
   if (curTab !== 'atur') return;
   const link = location.origin + location.pathname;
-  say(`<div class="c"><h2>Kelas</h2>
-      <label>Nama kelas</label><div class="r"><input id="sKelas" value="${esc(CONF.kelas || '')}" placeholder="misal: Bahasa Arab Pemula"><button class="f0" id="sKelasOk">Simpan</button></div>
-      <label>Kode kelas (untuk murid masuk)</label><div class="r"><input id="sKode" value="${esc(kode)}" autocapitalize="none" placeholder="misal: arab2026"><button class="f0" id="sKodeOk">Simpan</button></div>
-      <div class="mu" style="margin-top:4px">Jika kode diganti, semua murid harus memasukkan kode baru.</div>
-      <button class="o w100" id="sWa" style="margin-top:10px" ${kode ? '' : 'disabled'}>📲 Kirim undangan ke grup WhatsApp</button></div>
+  const ks = urutKelas();
+  say(`<div class="c"><h2>Kelas</h2><div class="mu">Setiap kelas punya kode sendiri. Murid hanya melihat materi, kosakata, dan absensi kelasnya.</div>
+      <div id="kList">${ks.map(k => `<div class="row" style="cursor:default"><div class="g"><b>${esc(k.nama)}</b><div class="mu">Kode: <b>${esc(KODE[k.id] || '– belum ada –')}</b> · ${MURID.filter(m => m.kelas === k.id).length} murid</div></div>
+        <button class="o sm f0" data-ubah="${k.id}">Ubah</button><button class="o sm f0" data-wa="${k.id}" ${KODE[k.id] ? '' : 'disabled'} aria-label="Undang lewat WhatsApp">📲</button></div>`).join('') || '<div class="empty">Menyiapkan kelas…</div>'}</div>
+      <button class="o w100" id="kBaru" style="margin-top:8px">+ Tambah kelas</button></div>
     ${ME.admin ? `<div class="c"><h2>Guru lain</h2><div class="mu">Guru lain bisa mengisi materi, absensi, dan nilai. Mereka masuk lewat <b>Saya guru</b> dengan email ini.</div>
       <div id="gList">${guruLain.map(e => `<div class="row" style="cursor:default"><div class="g">${esc(e)}</div><button class="o sm" data-e="${esc(e)}">Hapus</button></div>`).join('') || '<div class="empty">Belum ada.</div>'}</div>
       <div class="r"><input id="gEm" type="email" autocapitalize="none" placeholder="email guru"><button class="f0" id="gAdd">+ Tambah</button></div></div>` : ''}
-    <div class="c"><h2>Coba latihan</h2><div class="mu">Lihat latihan seperti yang dilihat murid.</div><button class="o w100" id="sLat" style="margin-top:8px">✏️ Buka latihan (mode coba)</button></div>
-    <div class="c"><h2>Unduh</h2>
-      <button class="o w100" id="sWord">⬇️ Kamus kosakata (Word)</button>
+    <div class="c"><h2>Coba latihan</h2><div class="mu">Lihat latihan seperti yang dilihat murid${AKTIF ? ' ' + esc(namaKelas(AKTIF)) : ''}.</div><button class="o w100" id="sLat" style="margin-top:8px">✏️ Buka latihan (mode coba)</button></div>
+    <div class="c"><h2>Unduh</h2><div class="mu">${AKTIF ? 'Untuk ' + esc(namaKelas(AKTIF)) : 'Untuk semua kelas'} (ganti kelas di pojok kanan atas).</div>
+      <button class="o w100" id="sWord" style="margin-top:8px">⬇️ Kamus kosakata (Word)</button>
       <button class="o w100" id="sRekap" style="margin-top:8px">⬇️ Rekap perkembangan murid (Excel/CSV)</button>
       <button class="o w100" id="sJson" style="margin-top:8px">⬇️ Cadangan semua data (JSON)</button></div>
+    <div class="c"><h2>Hapus data latihan</h2><div class="mu">Menghapus semua hasil latihan dan status hafalan murid ${AKTIF ? esc(namaKelas(AKTIF)) : 'di semua kelas'}, misalnya setelah masa uji coba. Materi, kosakata, absensi, dan nilai dari guru tidak ikut terhapus. Untuk satu murid saja, buka 👥 Murid → nama murid.</div>
+      <button class="o w100" id="sHapusLat" style="margin-top:8px;color:var(--rd)">🗑 Hapus semua data latihan</button></div>
     <div class="c"><div class="mu">Masuk sebagai ${esc(ME.email)}${ME.admin ? ' (guru utama)' : ''}</div><button class="o w100" id="sOut" style="margin-top:8px">Keluar</button></div>`);
-  $('#sKelasOk').onclick = async () => { try { await fb.db.collection('config').doc('umum').set({ kelas: $('#sKelas').value.trim() }, { merge: true }); toast('Tersimpan'); } catch (e) { toast(errTeks(e)); } };
-  $('#sKodeOk').onclick = async () => {
-    const k = $('#sKode').value.trim(); if (k.length < 4) return toast('Kode minimal 4 karakter');
-    if (kode && k !== kode && !confirm('Ganti kode kelas? Semua murid harus memasukkan kode baru.')) return;
-    try { await fb.db.collection('config').doc('rahasia').set({ kode: k }); toast('Kode kelas tersimpan'); viewAtur(); } catch (e) { toast(errTeks(e)); }
+
+  const formKelas = k => {
+    const kodeLama = k ? KODE[k.id] || '' : '';
+    bukaSheet(`<h2>${k ? 'Ubah kelas' : 'Kelas baru'}</h2>
+      <label>Nama kelas</label><input id="fkNama" value="${esc(k ? k.nama : '')}" placeholder="misal: Bahasa Arab Pemula">
+      <label>Kode kelas (untuk murid masuk; huruf/angka tanpa spasi, minimal 4)</label><input id="fkKode" value="${esc(kodeLama)}" autocapitalize="none" autocomplete="off" placeholder="misal: arab2026a">
+      ${k && kodeLama ? '<div class="mu" style="margin-top:4px">Jika kode diganti, murid kelas ini harus memasukkan kode baru.</div>' : ''}
+      <button class="w100" id="fkOk" style="margin-top:12px">Simpan</button>
+      ${k ? '<button class="d w100" id="fkDel" style="margin-top:8px">Hapus kelas</button>' : ''}
+      <button class="o w100" id="fkX" style="margin-top:8px">Batal</button>`);
+    $('#fkX').onclick = tutupSheet;
+    $('#fkOk').onclick = async () => {
+      const nama = $('#fkNama').value.trim(), kode = $('#fkKode').value.trim();
+      if (!nama) return toast('Isi nama kelas');
+      if (!kodeOk(kode)) return toast('Kode: minimal 4 huruf/angka, tanpa spasi');
+      if (kodeLama && kode !== kodeLama && !confirm('Ganti kode kelas? Murid kelas ini harus memasukkan kode baru.')) return;
+      const db = fb.db, kref = k ? db.collection('kelas').doc(k.id) : db.collection('kelas').doc();
+      try {
+        if (kode !== kodeLama) { const d = await db.collection('kode').doc(kode).get(); if (d.exists && d.data().kid !== kref.id) return toast('Kode itu sudah dipakai kelas lain'); }
+        const b = db.batch();
+        b.set(kref, { nama, urut: k ? k.urut ?? 0 : KELAS.length + 1, t: k ? k.t || Date.now() : Date.now() });
+        if (kode !== kodeLama) { if (kodeLama) b.delete(db.collection('kode').doc(kodeLama)); b.set(db.collection('kode').doc(kode), { kid: kref.id }); }
+        await b.commit(); tutupSheet(); toast('Kelas tersimpan'); viewAtur();
+      } catch (e) { toast(errTeks(e)); }
+    };
+    if (k) $('#fkDel').onclick = async () => {
+      const n = MURID.filter(m => m.kelas === k.id).length;
+      if (n) return toast(`Masih ada ${n} murid di kelas ini. Pindahkan atau hapus dulu.`);
+      if (KELAS.length < 2) return toast('Minimal harus ada satu kelas.');
+      if (!confirm(`Hapus kelas ${k.nama}? Absensinya ikut terhapus. Materi tetap ada untuk kelas lain.`)) return;
+      try {
+        const db = fb.db, b = db.batch();
+        b.delete(db.collection('kelas').doc(k.id));
+        if (kodeLama) b.delete(db.collection('kode').doc(kodeLama));
+        ABSEN.filter(a => a.kelas === k.id).forEach(a => b.delete(db.collection('absen').doc(a.id)));
+        MATERI.filter(m => (m.kelas || []).includes(k.id)).forEach(m => b.update(db.collection('materi').doc(m.id), { kelas: m.kelas.filter(x => x !== k.id) }));
+        await b.commit(); if (AKTIF === k.id) pilihKelas(''); tutupSheet(); toast('Kelas dihapus'); viewAtur();
+      } catch (e) { toast(errTeks(e)); }
+    };
   };
-  $('#sWa').onclick = () => {
-    const t = `Assalamu'alaikum. Silakan buka aplikasi ${CONF.kelas || 'Kelas Bahasa Arab'} untuk membaca materi, menghafal kosakata, dan latihan:\n${link}\n\nPilih *Saya murid*, masukkan kode kelas: *${kode}*, lalu pilih nama masing-masing.\n\nAgar mudah dibuka, pasang ke layar utama HP: menu browser (⋮) → *Tambahkan ke layar utama*.`;
+  $$('#kList [data-ubah]').forEach(b => b.onclick = () => formKelas(kelasById(b.dataset.ubah)));
+  $('#kBaru').onclick = () => formKelas(null);
+  $$('#kList [data-wa]').forEach(b => b.onclick = () => {
+    const k = kelasById(b.dataset.wa), kode = KODE[k.id];
+    const t = `Assalamu'alaikum. Silakan buka aplikasi kelas *${k.nama}* untuk membaca materi, menghafal kosakata, dan latihan:\n${link}\n\nPilih *Saya murid*, masukkan kode kelas: *${kode}*, lalu pilih nama masing-masing.\n\nAgar mudah dibuka, pasang ke layar utama HP: menu browser (⋮ atau ⬆️) → *Tambahkan ke layar utama*.`;
     window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank');
-  };
+  });
   if (ME.admin) {
     const simpanGuru = async list => { try { await fb.db.collection('config').doc('guru').set({ emails: list }); toast('Tersimpan'); viewAtur(); } catch (e) { toast(errTeks(e)); } };
     $('#gAdd').onclick = () => { const e = $('#gEm').value.trim().toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(e)) return toast('Email tidak valid'); if (guruLain.includes(e)) return toast('Sudah ada'); simpanGuru([...guruLain, e]); };
     $$('#gList button[data-e]').forEach(b => b.onclick = () => { if (confirm(`Hapus ${b.dataset.e}?`)) simpanGuru(guruLain.filter(x => x !== b.dataset.e)); });
   }
-  $('#sLat').onclick = () => viewLatihanAwal();
-  $('#sWord').onclick = () => unduhWord([...KATA].sort(cmpKata));
+  $('#sLat').onclick = () => viewLatihanAwal({ sumber: 'semua' });
+  $('#sWord').onclick = () => unduhWord(kataTampil().sort(cmpKata));
   $('#sRekap').onclick = () => {
     const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const judulN = [...new Set(NILAI.map(n => n.judul))];
-    const head = ['Nama', 'Kehadiran %', 'Hadir', 'Izin', 'Sakit', 'Alpa', 'Kali latihan', 'Rata-rata latihan', 'Kata hafal', 'Total kata', ...judulN];
-    const rows = urutMurid().map(m => {
+    const ms = muridTampil(), sids = new Set(ms.map(m => m.id));
+    const judulN = [...new Set(NILAI.filter(n => sids.has(n.sid)).map(n => n.judul))];
+    const head = ['Nama', 'Kelas', 'Kehadiran %', 'Hadir', 'Izin', 'Sakit', 'Alpa', 'Kali latihan', 'Rata-rata latihan', 'Kata hafal', 'Total kata', ...judulN];
+    const rows = ms.map(m => {
       const R = ringkas(m.id), c = s => R.abs.filter(a => a.h[m.id] === s).length;
-      return [m.nama, R.persen ?? '', R.hadir, c('I'), c('S'), c('A'), R.hs.length, R.rata ?? '', R.hafal, KATA.length, ...judulN.map(j => { const n = NILAI.filter(x => x.sid === m.id && x.judul === j).sort((a, b) => b.tgl.localeCompare(a.tgl))[0]; return n ? n.skor : ''; })];
+      return [m.nama, namaKelas(m.kelas), R.persen ?? '', R.hadir, c('I'), c('S'), c('A'), R.hs.length, R.rata ?? '', R.hafal, R.total, ...judulN.map(j => { const n = NILAI.filter(x => x.sid === m.id && x.judul === j).sort((a, b) => b.tgl.localeCompare(a.tgl))[0]; return n ? n.skor : ''; })];
     });
-    unduh('﻿' + [head, ...rows].map(r => r.map(q).join(';')).join('\r\n'), `rekap-kelas-${today()}.csv`, 'text/csv');
+    unduh('﻿' + [head, ...rows].map(r => r.map(q).join(';')).join('\r\n'), `rekap-${(AKTIF ? namaKelas(AKTIF) : 'semua-kelas').replace(/[^\w-]+/g, '-')}-${today()}.csv`, 'text/csv');
   };
-  $('#sJson').onclick = () => unduh(JSON.stringify({ app: 'kelas-bahasa-arab', versi: 1, waktu: new Date().toISOString(), config: CONF, murid: MURID, materi: MATERI, kata: KATA, absen: ABSEN, nilai: NILAI, hasil: HASIL, progres: PROG }, null, 1), `cadangan-kelas-arab-${today()}.json`, 'application/json');
+  $('#sJson').onclick = () => unduh(JSON.stringify({ app: 'kelas-bahasa-arab', versi: 2, waktu: new Date().toISOString(), kelas: KELAS, murid: MURID, materi: MATERI, kata: KATA, absen: ABSEN, nilai: NILAI, hasil: HASIL, progres: PROG }, null, 1), `cadangan-kelas-arab-${today()}.json`, 'application/json');
+  $('#sHapusLat').onclick = async () => {
+    const sids = new Set(muridTampil().map(m => m.id));
+    const hs = HASIL.filter(h => sids.has(h.sid)), ps = Object.keys(PROG).filter(s => sids.has(s));
+    if (!hs.length && !ps.length) return toast('Tidak ada data latihan');
+    if (!confirm(`Hapus ${hs.length} hasil latihan dan status hafalan ${ps.length} murid (${AKTIF ? namaKelas(AKTIF) : 'semua kelas'})?`)) return;
+    if (!confirm('Yakin? Data ini tidak bisa dikembalikan. Sebaiknya unduh cadangan dulu.')) return;
+    try { await hapusDocs([...hs.map(h => fb.db.collection('hasil').doc(h.id)), ...ps.map(s => fb.db.collection('progres').doc(s))]); toast('Data latihan dihapus'); } catch (e) { toast(errTeks(e)); }
+  };
   $('#sOut').onclick = () => { if (confirm('Keluar dari akun guru?')) keluar(); };
 }
 

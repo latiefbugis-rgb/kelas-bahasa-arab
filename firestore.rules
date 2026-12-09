@@ -20,17 +20,15 @@ service cloud.firestore {
           && emailSaya() != ''
           && emailSaya() in get(/databases/$(database)/documents/config/guru).data.get('emails', []));
     }
-    function kodeKelas() {
-      return get(/databases/$(database)/documents/config/rahasia).data.kode;
-    }
     function akses() {
       return get(/databases/$(database)/documents/akses/$(request.auth.uid)).data;
     }
-    // Murid yang sudah memasukkan kode kelas yang benar (dan kodenya belum diganti)
+    // Kode kelas tersimpan sebagai kode/{kode} = { kid }. Murid yang memasukkan kode yang masih berlaku
+    function kodeAda(k) { return k is string && k.matches('^[A-Za-z0-9_-]{4,40}$') && exists(/databases/$(database)/documents/kode/$(k)); }
     function isMurid() {
       return request.auth != null
         && exists(/databases/$(database)/documents/akses/$(request.auth.uid))
-        && akses().kode == kodeKelas();
+        && kodeAda(akses().kode);
     }
     function sidSaya() { return akses().sid; }
 
@@ -51,14 +49,27 @@ service cloud.firestore {
       allow read: if isGuru() || (request.auth != null && request.auth.uid == uid);
       allow create, update: if request.auth != null && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['kode', 'sid', 't'])
-        && request.resource.data.kode == kodeKelas()
+        && kodeAda(request.resource.data.kode)
         && request.resource.data.sid is string
         && (request.resource.data.sid == ''
-            || exists(/databases/$(database)/documents/murid/$(request.resource.data.sid)));
+            || (exists(/databases/$(database)/documents/murid/$(request.resource.data.sid))
+                && get(/databases/$(database)/documents/murid/$(request.resource.data.sid)).data.get('kelas', '')
+                   == get(/databases/$(database)/documents/kode/$(request.resource.data.kode)).data.kid));
       allow delete: if isGuru();
     }
 
-    // Daftar murid, materi, kosakata, dan absensi: dibaca seluruh kelas, diubah guru
+    // Kode kelas: murid hanya bisa membuka kode yang ia ketahui (tidak bisa melihat daftar kode)
+    match /kode/{kode} {
+      allow get: if request.auth != null;
+      allow list: if isGuru();
+      allow write: if isGuru();
+    }
+    match /kelas/{id} {
+      allow read: if isGuru() || isMurid();
+      allow write: if isGuru();
+    }
+
+    // Daftar murid, materi, kosakata, dan absensi: dibaca murid, diubah guru
     match /murid/{id} {
       allow read: if isGuru() || isMurid();
       allow write: if isGuru();

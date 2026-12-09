@@ -6,6 +6,8 @@ Aplikasi HP untuk kelas bahasa Arab:
   - **materi** disusun ulang dengan rapi (teks Arab berharakat + terjemahan),
   - **kosakata** dikumpulkan ke **kamus** yang diurutkan menurut **huruf hijaiyyah**, lengkap dengan jenis kata, jamak/mudhari', mashdar, fi'il amr, huruf jarr, dan arti. Kata yang sudah ada tidak dimasukkan dua kali.
 - **Murid** membaca materi, menghafal kosakata, dan **berlatih kapan saja**: kartu hafalan, tebak arti, tebak kata Arab, jamak/mudhari', mashdar, fi'il amr. Kata yang belum hafal atau sering salah otomatis lebih sering muncul.
+- **Pengucapan**: ketuk kosakata (atau teks Arab di materi) untuk mendengar cara membacanya, memakai suara bahasa Arab bawaan HP. Ada tombol 🐢 untuk versi pelan.
+- **Beberapa kelas**: setiap kelas punya nama, kode kelas, murid, dan absensi sendiri. Materi bisa untuk satu kelas atau beberapa kelas sekaligus.
 - **Absensi** per pertemuan (hadir/izin/sakit/alpa).
 - **Nilai & perkembangan**: nilai latihan (dengan grafik), jumlah kata yang sudah hafal, kata yang sering salah, kehadiran, dan nilai dari guru (ujian, hafalan, dll.).
 
@@ -43,9 +45,9 @@ Di GitHub, buka file `config.js` → ikon ✏️ (Edit) → ganti setiap `GANTI`
 
 ### 6. Masuk sebagai guru & siapkan kelas
 1. Buka alamat aplikasi → **Saya guru** → isi email & password → **Daftar akun baru** (atau *Masuk dengan Google*). Verifikasi email lewat link yang dikirim.
-2. **⚙️ Atur**: isi **Nama kelas** dan buat **Kode kelas**, misal `arab2026`.
-3. **👥 Murid → + Tambah murid**: tulis semua nama murid, satu per baris.
-4. **⚙️ Atur → Kirim undangan ke grup WhatsApp**: pesan berisi link aplikasi dan kode kelas langsung terbuka di WhatsApp.
+2. **⚙️ Atur → Kelas**: kelas pertama dibuat otomatis. Ketuk **Ubah** untuk memberi nama dan **kode kelas** (misal `arab2026`). Untuk kelas lain, ketuk **+ Tambah kelas** dan beri kode yang berbeda.
+3. **👥 Murid → + Tambah murid**: pilih kelasnya, lalu tulis semua nama murid, satu per baris.
+4. **⚙️ Atur → 📲** (di samping tiap kelas): undangan berisi link aplikasi dan kode kelas itu langsung terbuka di WhatsApp.
 5. (Bila ada) **⚙️ Atur → Guru lain**: tambahkan email guru lain. Mereka masuk lewat **Saya guru** dengan email itu.
 
 ## Alur pakai
@@ -59,12 +61,19 @@ Di GitHub, buka file `config.js` → ikon ✏️ (Edit) → ganti setiap `GANTI`
 
 Untuk materi yang beberapa halaman, buka materinya → **📷 Tambah dari foto** untuk menambah halaman berikutnya ke materi yang sama. Materi juga bisa ditulis atau diubah sendiri (**✍️ Tulis materi sendiri** / **✏️ Ubah**) dengan tanda sederhana: `# ` judul bagian, `- ` butir daftar, `> ` terjemahan, `**tebal**`.
 
+### Guru: beberapa kelas
+- Pilih kelas di **pojok kanan atas** (muncul bila ada lebih dari satu kelas). Materi, kamus, absensi, murid, dan unduhan mengikuti kelas yang dipilih. **Semua kelas** menampilkan semuanya.
+- Materi baru dari foto masuk ke kelas yang sedang dipilih (atau semua kelas bila *Semua kelas*). Ubah lewat materi → **✏️ Ubah → Untuk kelas**.
+- Kosakata mengikuti materinya: murid hanya melihat kosakata dari materi kelasnya (ditambah kata yang ditambahkan manual tanpa materi).
+- Pindah kelas: **👥 Murid → (nama) → Pindah ke kelas**. Murid itu lalu perlu memasukkan kode kelas yang baru.
+
 ### Guru: lainnya
 - **🔤 Kamus**: semua kosakata urut hijaiyyah, bisa dicari dan disaring per materi. Ketuk kata untuk mengubah atau menghapus. **+ Tambah kata** untuk menambah manual. **⬇️ Unduh Word** menghasilkan tabel bernomor.
 - **✅ Absensi**: pilih tanggal → **✓ Semua hadir** → ubah yang izin/sakit/alpa → **Simpan**. Riwayat ada di bawahnya.
 - **👥 Murid**: ringkasan tiap murid (kehadiran, latihan, kata hafal). Ketuk nama untuk melihat grafik nilai latihan, kata yang sering salah, riwayat kehadiran, dan **+ Tambah nilai** (ujian, hafalan, dll.).
 - **⚙️ Atur → ✏️ Buka latihan (mode coba)**: mencoba latihan seperti murid (hasilnya tidak disimpan).
 - **⚙️ Atur → Unduh**: kamus (Word), rekap perkembangan murid (Excel/CSV), dan cadangan semua data (JSON).
+- **Menghapus data latihan**: satu latihan → **👥 Murid → (nama)** → 🗑 di samping latihan; semua latihan satu murid → **🗑 Hapus semua data latihan murid ini**; seluruh kelas → **⚙️ Atur → Hapus data latihan**. Materi, kosakata, absensi, dan nilai dari guru tidak ikut terhapus.
 
 ### Murid
 1. Buka link → **Saya murid** → masukkan **kode kelas** → pilih nama (sekali saja; berikutnya langsung masuk).
@@ -72,6 +81,10 @@ Untuk materi yang beberapa halaman, buka materinya → **📷 Tambah dari foto**
 3. **🔤 Kamus**: semua kosakata urut hijaiyyah. Titik hijau = sudah hafal, merah = sedang dihafal.
 4. **✏️ Latihan**: pilih sumber kata (semua / kata yang belum hafal / per materi), jenis latihan, dan jumlah soal. Di akhir latihan ada tombol **🔁 Ulangi kata yang salah**.
 5. **📈 Progres**: nilai latihan, kata yang sudah hafal, kata yang sering salah, kehadiran, dan nilai dari guru.
+
+**Pengucapan** memakai suara bahasa Arab bawaan HP. Bila tidak ada suara, pasang dulu:
+- **iPhone:** Pengaturan → Aksesibilitas → Konten Lisan → Suara → Arab.
+- **Android:** Setelan → Sistem → Bahasa → Output teks ke ucapan → Mesin Google → Instal data suara → Arab.
 
 Sebuah kata dianggap **sudah hafal** setelah dijawab benar minimal 2 kali dan jawaban terakhirnya benar.
 
