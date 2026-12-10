@@ -184,7 +184,7 @@ const materiUntuk = k => urutMateri().filter(m => !k || (m.kelas || []).includes
 // Kosakata kelas: yang tertaut ke materi kelas itu, ditambah kata yang tidak tertaut ke materi mana pun
 const kataUntuk = k => { if (!k) return [...KATA]; const mids = new Set(materiUntuk(k).map(m => m.id)); return KATA.filter(w => !(w.m || []).length || w.m.some(x => mids.has(x))); };
 const muridUntuk = k => urutMurid().filter(m => !k || m.kelas === k);
-const materiTampil = () => materiUntuk(kidAktif());
+const materiTampil = () => { const k = kidAktif(); return ROLE === 'guru' && k ? urutMateri().filter(m => (m.kelas || []).includes(k) || !(m.kelas || []).some(x => kelasById(x))) : materiUntuk(k); };
 const kataTampil = () => kataUntuk(kidAktif());
 const muridTampil = () => muridUntuk(kidAktif());
 const tglA = a => a.tgl || a.id;
@@ -429,14 +429,19 @@ function jalankanMurid() {
 function viewMateri() {
   live = viewMateri;
   const list = materiTampil(), semuaK = ROLE === 'guru' && !AKTIF && KELAS.length > 1;
+  // Guru: beri tahu bila ada materi yang tidak tampil karena pilihan kelas, atau materi tanpa kelas
+  const tersembunyi = ROLE === 'guru' && AKTIF ? MATERI.length - list.length : 0;
+  const tanpaKelas = ROLE === 'guru' ? MATERI.filter(m => !(m.kelas || []).some(k => kelasById(k))).length : 0;
   say(`${ROLE === 'guru' ? `<button class="w100" id="mFoto">📷 Tambah materi dari foto</button>
-      <button class="o w100" id="mBaru" style="margin:8px 0 12px">✍️ Tulis materi sendiri</button>` : ''}
+      <button class="o w100" id="mBaru" style="margin:8px 0 12px">✍️ Tulis materi sendiri</button>
+      ${tersembunyi ? `<div class="c" style="border-color:var(--wn)"><div class="mu">Menampilkan materi <b>${esc(namaKelas(AKTIF))}</b> saja. ${tersembunyi} materi lain ada di kelas lain${tanpaKelas ? ' atau belum punya kelas' : ''}.</div><button class="o sm" id="mSemua" style="margin-top:6px">Tampilkan semua kelas</button></div>` : ''}
+      ${!tersembunyi && tanpaKelas && KELAS.length ? `<div class="c" style="border-color:var(--wn)"><div class="mu">⚠️ ${tanpaKelas} materi belum punya kelas, sehingga <b>belum terlihat oleh murid</b>. Buka materinya → ✏️ Ubah → pilih kelas.</div></div>` : ''}` : ''}
     <div class="c">${list.map(m => {
       const n = kataMateri(m.id).length;
-      return `<div class="row" data-id="${m.id}"><div class="g"><b dir="auto">${esc(m.judul || 'Tanpa judul')}</b><div class="mu">${n} kosakata${m.urut != null ? ` · Pelajaran ${esc(m.urut)}` : ''}${semuaK ? ' · ' + esc((m.kelas || []).map(namaKelas).filter(Boolean).join(', ') || 'belum ada kelas') : ''}</div></div><span class="mu">›</span></div>`;
+      return `<div class="row" data-id="${m.id}"><div class="g"><b dir="auto">${esc(m.judul || 'Tanpa judul')}</b><div class="mu">${n} kosakata${m.urut != null ? ` · Pelajaran ${esc(m.urut)}` : ''}${ROLE === 'guru' && (semuaK || !(m.kelas || []).some(k => kelasById(k))) ? ' · ' + esc((m.kelas || []).map(namaKelas).filter(Boolean).join(', ') || '⚠️ belum ada kelas') : ''}</div></div><span class="mu">›</span></div>`;
     }).join('') || `<div class="empty">${ROLE === 'guru' ? 'Belum ada materi. Ketuk <b>📷 Tambah materi dari foto</b>.' : 'Guru belum menambahkan materi.'}</div>`}</div>`);
   $$('#app .row[data-id]').forEach(r => r.onclick = () => viewMateriDetail(r.dataset.id));
-  if (ROLE === 'guru') { $('#mFoto').onclick = () => viewImpor(); $('#mBaru').onclick = () => editMateri(null); }
+  if (ROLE === 'guru') { $('#mFoto').onclick = () => viewImpor(); $('#mBaru').onclick = () => editMateri(null); if ($('#mSemua')) $('#mSemua').onclick = () => pilihKelas(''); }
 }
 function viewMateriDetail(id) {
   live = () => viewMateriDetail(id);
