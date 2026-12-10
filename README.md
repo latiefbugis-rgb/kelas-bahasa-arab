@@ -6,7 +6,7 @@ Aplikasi HP untuk kelas bahasa Arab:
   - **materi** disusun ulang dengan rapi (teks Arab berharakat + terjemahan),
   - **kosakata** dikumpulkan ke **kamus** yang diurutkan menurut **huruf hijaiyyah**, lengkap dengan jenis kata, jamak/mudhari', mashdar, fi'il amr, huruf jarr, dan arti. Kata yang sudah ada tidak dimasukkan dua kali.
 - **Murid** membaca materi, menghafal kosakata, dan **berlatih kapan saja**: kartu hafalan, tebak arti, tebak kata Arab, jamak/mudhari', mashdar, fi'il amr. Kata yang belum hafal atau sering salah otomatis lebih sering muncul.
-- **Pengucapan**: ketuk kosakata (atau teks Arab di materi) untuk mendengar cara membacanya, memakai suara bahasa Arab bawaan HP. Ada tombol 🐢 untuk versi pelan.
+- **Pengucapan**: ketuk kosakata (atau teks Arab di materi) untuk mendengar cara membacanya, memakai suara bahasa Arab bawaan HP. Ada tombol 🐢 untuk versi pelan, dan pilihan pengisi suara **laki-laki atau perempuan** (di detail kata, 📈 Progres, atau ⚙️ Atur; berlaku per HP).
 - **Beberapa kelas**: setiap kelas punya nama, kode kelas, murid, dan absensi sendiri. Materi bisa untuk satu kelas atau beberapa kelas sekaligus.
 - **Absensi** per pertemuan (hadir/telat/izin/sakit/alpa; telat tetap dihitung hadir). Absensi yang sudah disimpan bisa diubah lagi kapan saja.
 - **Nilai & perkembangan**: nilai latihan (dengan grafik), jumlah kata yang sudah hafal, kata yang sering salah, kehadiran, dan nilai dari guru (ujian, hafalan, dll.).

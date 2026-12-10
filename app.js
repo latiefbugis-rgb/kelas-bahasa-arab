@@ -51,29 +51,80 @@ function loadScript(src) { return new Promise((ok, no) => { const s = document.c
 // =================================================================
 //            PENGUCAPAN (suara bahasa Arab bawaan HP)
 // =================================================================
-let suaraAr = null, suaraDicek = false;
+let suaraAr = null, suaraDicek = false, suaraList = [];
+// Pilihan pengisi suara (per HP): g = 'L' (laki-laki) / 'P' (perempuan), uri = suara tertentu
+let SUARA = (() => { try { return JSON.parse(localStorage.getItem('arab-suara')) || { g: 'L', uri: '' }; } catch (e) { return { g: 'L', uri: '' }; } })();
+// Jenis kelamin suara ditebak dari namanya (nama suara berbeda di tiap HP)
+const SUARA_P = /laila|layla|hoda|zariyah|salma|fatima|amina|mouna|iman|noura|rana|sana|reem|amany|zeina|mariam|female|woman|perempuan/i;
+const SUARA_L = /maged|majed|tarik|naayf|hamed|shakir|hamdan|fahed|moaz|omar|rami|bassel|taim|jamal|\bali\b|salim|hedi|abdullah|kareem|\bmale\b|man\b|laki/i;
+const jenisSuara = v => SUARA_P.test(v.name) ? 'P' : SUARA_L.test(v.name) ? 'L' : '';
 function cariSuara() {
   if (!('speechSynthesis' in window)) return;
   const v = speechSynthesis.getVoices(); if (v.length) suaraDicek = true;
-  suaraAr = v.find(x => /^ar[-_]SA/i.test(x.lang)) || v.find(x => /^ar/i.test(x.lang)) || null;
+  suaraList = v.filter(x => /^ar/i.test(x.lang));
+  suaraAr = suaraList.find(x => /^ar[-_]SA/i.test(x.lang)) || suaraList[0] || null;
 }
+// Suara yang dipakai + tinggi nada; bila tidak ada suara sesuai pilihan, nada diubah agar terdengar berat/ringan
+function suaraDipakai() {
+  let v = SUARA.uri && suaraList.find(x => x.voiceURI === SUARA.uri);
+  if (v) return { v, pitch: 1, tiruan: false };
+  v = SUARA.g && suaraList.find(x => jenisSuara(x) === SUARA.g && /^ar[-_]SA/i.test(x.lang)) || SUARA.g && suaraList.find(x => jenisSuara(x) === SUARA.g);
+  if (v) return { v, pitch: 1, tiruan: false };
+  v = suaraAr; const jv = v ? jenisSuara(v) : '';
+  if (!SUARA.g || jv === SUARA.g) return { v, pitch: 1, tiruan: false };
+  return { v, pitch: SUARA.g === 'L' ? 0.7 : 1.35, tiruan: true };
+}
+function simpanSuara(o) { SUARA = Object.assign({}, SUARA, o); try { localStorage.setItem('arab-suara', JSON.stringify(SUARA)); } catch (e) { } }
+function pilihanSuaraHtml(ringkas) {
+  cariSuara();
+  const d = suaraDipakai();
+  const chip = (g, n) => `<button data-sg="${g}" class="${!SUARA.uri && SUARA.g === g ? 'on' : ''}">${n}</button>`;
+  return `<div class="suaraBox" style="${ringkas ? 'margin-top:10px' : ''}">
+    ${ringkas ? '<div class="mu" style="margin-bottom:4px">Pengisi suara:</div>' : '<div class="mu">Pilih pengisi suara untuk pengucapan kosakata dan materi. Pilihan ini hanya berlaku di HP/tablet ini.</div>'}
+    <div class="chips" style="${ringkas ? '' : 'margin-top:8px'}">${chip('L', '👨 Laki-laki')}${chip('P', '👩 Perempuan')}${ringkas ? '' : `<button data-ucap="اَلسَّلَامُ عَلَيْكُمْ، هٰذَا كِتَابٌ">▶️ Coba</button>`}</div>
+    ${!ringkas && suaraList.length > 1 ? `<label>Atau pilih suara yang ada di HP ini</label><select class="suaraSel"><option value="">Otomatis</option>${suaraList.map(v => `<option value="${esc(v.voiceURI)}" ${SUARA.uri === v.voiceURI ? 'selected' : ''}>${esc(v.name)}${jenisSuara(v) ? ` (${jenisSuara(v) === 'L' ? 'laki-laki' : 'perempuan'})` : ''}</option>`).join('')}</select>` : ''}
+    ${!ringkas && d.tiruan ? `<div class="mu" style="margin-top:6px">HP ini belum punya suara Arab ${SUARA.g === 'L' ? 'laki-laki' : 'perempuan'}, jadi suara yang ada dibuat lebih ${SUARA.g === 'L' ? 'berat' : 'ringan'}. Suara yang lebih alami bisa dipasang di pengaturan HP (lihat petunjuk di bawah).</div>` : ''}
+  </div>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.suaraBox [data-sg]'); if (!b) return;
+  simpanSuara({ g: b.dataset.sg, uri: '' });
+  const box = b.closest('.suaraBox'), ringkas = !box.querySelector('.suaraSel') && !box.querySelector('[data-ucap]');
+  box.outerHTML = pilihanSuaraHtml(ringkas);
+  ucap('اَلسَّلَامُ عَلَيْكُمْ');
+});
+document.addEventListener('change', e => {
+  if (!e.target.classList.contains('suaraSel')) return;
+  const v = suaraList.find(x => x.voiceURI === e.target.value);
+  simpanSuara({ uri: e.target.value, g: v ? jenisSuara(v) || SUARA.g : SUARA.g });
+  e.target.closest('.suaraBox').outerHTML = pilihanSuaraHtml(false);
+  ucap('اَلسَّلَامُ عَلَيْكُمْ');
+});
 if ('speechSynthesis' in window) { cariSuara(); speechSynthesis.onvoiceschanged = cariSuara; }
 function ucap(t, pelan) {
   t = String(t || '').replace(/\s*\/\s*/g, '، ').trim(); if (!t) return;
   if (!('speechSynthesis' in window)) return toast('Browser ini tidak bisa memperdengarkan suara.');
   cariSuara();
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(t);
-  u.lang = suaraAr ? suaraAr.lang : 'ar-SA'; if (suaraAr) u.voice = suaraAr;
-  u.rate = pelan ? 0.5 : 0.8;
-  speechSynthesis.speak(u);
+  try {
+    const u = new SpeechSynthesisUtterance(t), d = suaraDipakai();
+    u.lang = d.v ? d.v.lang : 'ar-SA'; if (d.v) u.voice = d.v;
+    u.rate = pelan ? 0.5 : 0.8; u.pitch = d.pitch;
+    speechSynthesis.speak(u);
+  } catch (e) { return toast('Suara tidak bisa diputar di HP ini.'); }
   if (suaraDicek && !suaraAr) toast('Suara bahasa Arab belum terpasang di HP ini. Lihat petunjuk di bawah kata.');
 }
 const tombolUcap = (t, cls = '') => t ? `<button class="o sm ${cls}" data-ucap="${esc(t)}" aria-label="Dengarkan">🔊</button><button class="o sm ${cls}" data-ucap="${esc(t)}" data-pelan="1" aria-label="Dengarkan pelan">🐢</button>` : '';
+function petunjukSuaraHtml() {
+  return `<details style="margin-top:8px"><summary>Cara memasang suara Arab lain di HP</summary><div class="mu">
+    <b>iPhone/iPad:</b> Pengaturan → Aksesibilitas → Konten Lisan → Suara → Arab → unduh suara laki-laki/perempuan.<br>
+    <b>Android/Samsung:</b> Setelan → Manajemen umum → Bahasa → Teks-ke-ucapan → Mesin Google (⚙️) → Instal data suara → Arab → pilih suara.<br>
+    Setelah itu tutup lalu buka lagi aplikasi ini.</div></details>`;
+}
 function infoSuaraHtml() {
   if (!suaraDicek || suaraAr) return '';
   return `<details class="c" style="margin-top:10px"><summary>🔇 Suara bahasa Arab belum terpasang di HP ini</summary><div class="mu">
-    <b>iPhone:</b> Pengaturan → Aksesibilitas → Konten Lisan → Suara → Arab → unduh salah satu suara.<br>
+    <b>iPhone/iPad:</b> Pengaturan → Aksesibilitas → Konten Lisan → Suara → Arab → unduh suara (laki-laki dan/atau perempuan).<br>
     <b>Android:</b> Setelan → Sistem → Bahasa → Output teks ke ucapan → Mesin Google (⚙️) → Instal data suara → Arab.<br>
     Setelah itu tutup lalu buka lagi aplikasi ini.</div></details>`;
 }
@@ -595,7 +646,7 @@ function daftarKataHtml(list, sid) {
     return `<div class="kr" data-id="${w.id}">${dot}<div class="g"><div class="mu" style="font-size:14px;color:var(--tx)">${esc(w.arti)}</div><span class="tag ${w.jenis}">${JENIS[w.jenis] || ''}</span>${w.lain ? ` <span class="mu">${lainLabel(w)}: <span class="ar" style="font-size:18px">${esc(w.lain)}</span></span>` : ''}</div><div class="ar">${esc(tampilKata(w))}</div></div>`;
   }).join('') || '<div class="empty">Belum ada kosakata.</div>';
 }
-function pasangKlikKata(sel) { $$(sel + ' .kr').forEach(r => r.onclick = () => { const w = KATA.find(x => x.id === r.dataset.id); if (w) ucap(tampilKata(w)); detailKata(r.dataset.id); }); }
+function pasangKlikKata(sel) { $$(sel + ' .kr').forEach(r => r.onclick = () => { const w = KATA.find(x => x.id === r.dataset.id); detailKata(r.dataset.id); if (w) ucap(tampilKata(w)); }); }
 function viewKamus() {
   live = viewKamus;
   const semua = kataTampil().sort(cmpKata);
@@ -630,7 +681,8 @@ function detailKata(id) {
   const mat = (w.m || []).map(mid => MATERI.find(m => m.id === mid)).filter(Boolean);
   const s = ROLE === 'murid' ? prog(ME.sid)[w.id] : null;
   bukaSheet(`<div style="text-align:center"><div class="ar" style="font-size:42px;line-height:1.7;cursor:pointer" data-ucap="${esc(tampilKata(w))}">${esc(tampilKata(w))}</div><span class="tag ${w.jenis}">${JENIS[w.jenis]}</span>
-      <div class="r" style="justify-content:center;margin-top:8px"><button class="o f0" data-ucap="${esc(tampilKata(w))}">🔊 Dengarkan</button><button class="o f0" data-ucap="${esc(tampilKata(w))}" data-pelan="1">🐢 Pelan</button></div></div>
+      <div class="r" style="justify-content:center;margin-top:8px"><button class="o f0" data-ucap="${esc(tampilKata(w))}">🔊 Dengarkan</button><button class="o f0" data-ucap="${esc(tampilKata(w))}" data-pelan="1">🐢 Pelan</button></div>
+      <div style="display:flex;justify-content:center">${pilihanSuaraHtml(true)}</div></div>
     ${infoSuaraHtml()}
     <table class="f" style="margin-top:10px">${baris('Arti', w.arti)}${baris(lainLabel(w), w.lain, 1)}${baris('Mashdar', w.mashdar, 1)}${baris("Fi'il amr", w.amr, 1)}${baris('Huruf jarr', w.jarr, 1)}</table>
     ${mat.length ? `<div class="mu" style="margin-top:8px">Materi: ${mat.map(m => esc(m.judul)).join(', ')}</div>` : ''}
@@ -982,7 +1034,7 @@ function viewProgresSaya() {
   live = viewProgresSaya;
   const m = muridById(ME.sid);
   say(`<h2>📈 Perkembangan ${esc(m ? m.nama : '')}</h2>${progresHtml(ME.sid)}
-    ${infoSuaraHtml()}
+    <div class="c"><h2>🔊 Suara pengucapan</h2>${pilihanSuaraHtml(false)}${petunjukSuaraHtml()}</div>
     <div class="c"><h2>Akun</h2><div class="mu">Masuk sebagai <b>${esc(m ? m.nama : '')}</b>${namaKelas(KID) ? ' · ' + esc(namaKelas(KID)) : ''}.</div>
       <button class="o w100" id="ganti" style="margin-top:8px">Bukan saya – ganti nama</button>
       <button class="o w100" id="out" style="margin-top:8px">Keluar</button></div>`);
@@ -1054,6 +1106,7 @@ async function viewAtur() {
     ${ME.admin ? `<div class="c"><h2>Guru lain</h2><div class="mu">Guru lain bisa mengisi materi, absensi, dan nilai. Mereka masuk lewat <b>Saya guru</b> dengan email ini.</div>
       <div id="gList">${guruLain.map(e => `<div class="row" style="cursor:default"><div class="g">${esc(e)}</div><button class="o sm" data-e="${esc(e)}">Hapus</button></div>`).join('') || '<div class="empty">Belum ada.</div>'}</div>
       <div class="r"><input id="gEm" type="email" autocapitalize="none" placeholder="email guru"><button class="f0" id="gAdd">+ Tambah</button></div></div>` : ''}
+    <div class="c"><h2>🔊 Suara pengucapan</h2>${pilihanSuaraHtml(false)}${petunjukSuaraHtml()}</div>
     <div class="c"><h2>Coba latihan</h2><div class="mu">Lihat latihan seperti yang dilihat murid${AKTIF ? ' ' + esc(namaKelas(AKTIF)) : ''}.</div><button class="o w100" id="sLat" style="margin-top:8px">✏️ Buka latihan (mode coba)</button></div>
     <div class="c"><h2>Unduh</h2><div class="mu">${AKTIF ? 'Untuk ' + esc(namaKelas(AKTIF)) : 'Untuk semua kelas'} (ganti kelas di pojok kanan atas).</div>
       <button class="o w100" id="sWord" style="margin-top:8px">⬇️ Kamus kosakata (Word)</button>
