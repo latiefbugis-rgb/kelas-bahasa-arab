@@ -862,7 +862,11 @@ async function selesaiLatihan() {
 // =================================================================
 //                              ABSENSI
 // =================================================================
-const ABS = { H: 'Hadir', I: 'Izin', S: 'Sakit', A: 'Alpa' };
+const ABS = { H: 'Hadir', T: 'Terlambat', I: 'Izin', S: 'Sakit', A: 'Alpa' };
+const ABS_PENDEK = { H: 'Hadir', T: 'Telat', I: 'Izin', S: 'Sakit', A: 'Alpa' };
+// Terlambat tetap dihitung hadir
+const hadirK = v => v === 'H' || v === 'T';
+const ringkasAbs = v => `Hadir ${v.filter(x => x === 'H').length} · Telat ${v.filter(x => x === 'T').length} · Izin ${v.filter(x => x === 'I').length} · Sakit ${v.filter(x => x === 'S').length} · Alpa ${v.filter(x => x === 'A').length}`;
 let absenTgl = today(), absenDraft = null;
 function viewAbsen() {
   live = null;
@@ -880,16 +884,16 @@ function viewAbsen() {
   say(`<div class="c"><div style="font-weight:700">${esc(namaKelas(kid))}</div><label>Tanggal</label><input type="date" id="aTgl" value="${absenTgl}">
       <div class="mu" style="margin-top:4px">${fmtTgl(absenTgl)} ${doc ? '· sudah tersimpan' : '· belum diisi'}</div>
       <div class="r" style="margin-top:8px"><button class="o sm" id="aSemua">✓ Semua hadir</button></div></div>
-    <div class="c">${ms.map(m => `<div style="padding:8px 0;border-top:1px solid var(--bd)"><div style="margin-bottom:4px"><b>${esc(m.nama)}</b></div><div class="seg" data-sid="${m.id}">${Object.keys(ABS).map(k => `<button data-k="${k}" class="${k} ${D.h[m.id] === k ? 'on' : ''}">${ABS[k]}</button>`).join('')}</div></div>`).join('') || '<div class="empty">Belum ada murid. Tambahkan di menu 👥 Murid.</div>'}
+    <div class="c">${ms.map(m => `<div style="padding:8px 0;border-top:1px solid var(--bd)"><div style="margin-bottom:4px"><b>${esc(m.nama)}</b></div><div class="seg" data-sid="${m.id}">${Object.keys(ABS).map(k => `<button data-k="${k}" class="${k} ${D.h[m.id] === k ? 'on' : ''}">${ABS_PENDEK[k]}</button>`).join('')}</div></div>`).join('') || '<div class="empty">Belum ada murid. Tambahkan di menu 👥 Murid.</div>'}
       <label>Catatan pertemuan (materi yang dipelajari, dll.)</label><input id="aCat" value="${esc(D.catatan)}">
-      <div class="mu" style="margin-top:8px" id="aHit">Hadir ${hitung('H')} · Izin ${hitung('I')} · Sakit ${hitung('S')} · Alpa ${hitung('A')} · Belum ${ms.length - Object.keys(D.h).filter(k => muridById(k)).length}</div>
+      <div class="mu" style="margin-top:8px" id="aHit">${ringkasAbs(Object.values(D.h))} · Belum ${ms.length - Object.keys(D.h).filter(k => muridById(k)).length}</div>
       <button class="w100" id="aSimpan" style="margin-top:10px">💾 Simpan absensi</button>
       ${doc ? '<button class="o w100" id="aHapus" style="margin-top:8px">Hapus absensi tanggal ini</button>' : ''}</div>
-    <div class="c"><h2>Riwayat absensi</h2>${riw.map(a => { const v = Object.values(a.h || {}); return `<div class="row" data-t="${tglA(a)}"><div class="g"><b>${fmtTgl(tglA(a))}</b><div class="mu">Hadir ${v.filter(x => x === 'H').length} · Izin ${v.filter(x => x === 'I').length} · Sakit ${v.filter(x => x === 'S').length} · Alpa ${v.filter(x => x === 'A').length}${a.catatan ? ' · ' + esc(a.catatan) : ''}</div></div><span class="mu">›</span></div>`; }).join('') || '<div class="empty">Belum ada.</div>'}</div>`);
+    <div class="c"><h2>Riwayat absensi</h2>${riw.map(a => { const v = Object.values(a.h || {}); return `<div class="row" data-t="${tglA(a)}"><div class="g"><b>${fmtTgl(tglA(a))}</b><div class="mu">${ringkasAbs(v)}${a.catatan ? ' · ' + esc(a.catatan) : ''}</div></div><span class="mu">›</span></div>`; }).join('') || '<div class="empty">Belum ada.</div>'}</div>`);
   $('#aTgl').onchange = e => { absenTgl = e.target.value || today(); absenDraft = null; viewAbsen(); };
   $('#aSemua').onclick = () => { ms.forEach(m => D.h[m.id] = 'H'); viewAbsen(); };
   $('#aCat').oninput = e => D.catatan = e.target.value;
-  $$('.seg[data-sid] button').forEach(b => b.onclick = () => { const sid = b.parentElement.dataset.sid; D.h[sid] = b.dataset.k; b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); $('#aHit').textContent = `Hadir ${hitung('H')} · Izin ${hitung('I')} · Sakit ${hitung('S')} · Alpa ${hitung('A')} · Belum ${ms.length - Object.keys(D.h).filter(k => muridById(k)).length}`; });
+  $$('.seg[data-sid] button').forEach(b => b.onclick = () => { const sid = b.parentElement.dataset.sid; D.h[sid] = b.dataset.k; b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); $('#aHit').textContent = `${ringkasAbs(Object.values(D.h))} · Belum ${ms.length - Object.keys(D.h).filter(k => muridById(k)).length}`; });
   $$('#app .row[data-t]').forEach(r => r.onclick = () => { absenTgl = r.dataset.t; absenDraft = null; viewAbsen(); });
   $('#aSimpan').onclick = async () => {
     try { await fb.db.collection('absen').doc(docId).set({ kelas: kid, tgl: absenTgl, h: D.h, catatan: D.catatan.trim(), t: Date.now() }); toast('Absensi tersimpan'); setTimeout(viewAbsen, 300); } catch (e) { toast(errTeks(e)); }
@@ -904,7 +908,7 @@ function viewAbsen() {
 //                       PERKEMBANGAN BELAJAR
 // =================================================================
 function ringkas(sid) {
-  const abs = ABSEN.filter(a => a.h && a.h[sid]), hadir = abs.filter(a => a.h[sid] === 'H').length;
+  const abs = ABSEN.filter(a => a.h && a.h[sid]), hadir = abs.filter(a => hadirK(a.h[sid])).length;
   const hs = HASIL.filter(h => h.sid === sid).sort((a, b) => a.t - b.t);
   const m = muridById(sid), kk = kataUntuk(m && m.kelas), p = prog(sid), hafal = kk.filter(w => dikuasai(p[w.id])).length;
   const rata = hs.length ? Math.round(hs.reduce((s, h) => s + h.nilai, 0) / hs.length) : null;
@@ -936,8 +940,8 @@ function progresHtml(sid) {
     <div class="c"><h2>Nilai dari guru</h2><div id="ngList">${ng.map(n => `<div class="row" data-n="${n.id}"><div class="g"><b>${esc(n.judul)}</b><div class="mu">${fmtTgl(n.tgl)}${n.catatan ? ' · ' + esc(n.catatan) : ''}</div></div><b style="font-size:20px">${esc(n.skor)}</b></div>`).join('') || '<div class="empty">Belum ada nilai.</div>'}</div>${ROLE === 'guru' ? '<button class="o w100" id="ngTambah" style="margin-top:6px">+ Tambah nilai</button>' : ''}</div>
     ${lemah.length ? `<div class="c"><h2>Kata yang sering salah</h2><div id="pLemah">${daftarKataHtml(lemah, null)}</div></div>` : ''}
     <div class="c"><h2>Kehadiran</h2>
-      <div class="mu">Hadir ${R.hadir} · Izin ${R.abs.filter(a => a.h[sid] === 'I').length} · Sakit ${R.abs.filter(a => a.h[sid] === 'S').length} · Alpa ${R.abs.filter(a => a.h[sid] === 'A').length} (dari ${R.abs.length} pertemuan)</div>
-      ${[...R.abs].sort((a, b) => tglA(b).localeCompare(tglA(a))).slice(0, 10).map(a => `<div class="row" style="cursor:default"><div class="g">${fmtTgl(tglA(a))}</div><span class="tag ${a.h[sid] === 'H' ? 'ok' : a.h[sid] === 'A' ? 'no' : ''}">${ABS[a.h[sid]]}</span></div>`).join('')}</div>
+      <div class="mu">Hadir ${R.hadir} (telat ${R.abs.filter(a => a.h[sid] === 'T').length}) · Izin ${R.abs.filter(a => a.h[sid] === 'I').length} · Sakit ${R.abs.filter(a => a.h[sid] === 'S').length} · Alpa ${R.abs.filter(a => a.h[sid] === 'A').length} (dari ${R.abs.length} pertemuan)</div>
+      ${[...R.abs].sort((a, b) => tglA(b).localeCompare(tglA(a))).slice(0, 10).map(a => `<div class="row" style="cursor:default"><div class="g">${fmtTgl(tglA(a))}</div><span class="tag ${hadirK(a.h[sid]) ? 'ok' : a.h[sid] === 'A' ? 'no' : ''}">${ABS[a.h[sid]]}</span></div>`).join('')}</div>
     ${riwayatLatihanHtml(R.hs, ROLE === 'guru' ? 50 : 10, ROLE === 'guru')}
     ${ROLE === 'guru' && (R.hs.length || Object.keys(R.p).length) ? '<button class="o w100" id="pReset" style="margin-bottom:12px;color:var(--rd)">🗑 Hapus semua data latihan murid ini</button>' : ''}`;
 }
@@ -1116,10 +1120,10 @@ async function viewAtur() {
     const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const ms = muridTampil(), sids = new Set(ms.map(m => m.id));
     const judulN = [...new Set(NILAI.filter(n => sids.has(n.sid)).map(n => n.judul))];
-    const head = ['Nama', 'Kelas', 'Kehadiran %', 'Hadir', 'Izin', 'Sakit', 'Alpa', 'Kali latihan', 'Rata-rata latihan', 'Kata hafal', 'Total kata', ...judulN];
+    const head = ['Nama', 'Kelas', 'Kehadiran %', 'Hadir (termasuk telat)', 'Terlambat', 'Izin', 'Sakit', 'Alpa', 'Kali latihan', 'Rata-rata latihan', 'Kata hafal', 'Total kata', ...judulN];
     const rows = ms.map(m => {
       const R = ringkas(m.id), c = s => R.abs.filter(a => a.h[m.id] === s).length;
-      return [m.nama, namaKelas(m.kelas), R.persen ?? '', R.hadir, c('I'), c('S'), c('A'), R.hs.length, R.rata ?? '', R.hafal, R.total, ...judulN.map(j => { const n = NILAI.filter(x => x.sid === m.id && x.judul === j).sort((a, b) => b.tgl.localeCompare(a.tgl))[0]; return n ? n.skor : ''; })];
+      return [m.nama, namaKelas(m.kelas), R.persen ?? '', R.hadir, c('T'), c('I'), c('S'), c('A'), R.hs.length, R.rata ?? '', R.hafal, R.total, ...judulN.map(j => { const n = NILAI.filter(x => x.sid === m.id && x.judul === j).sort((a, b) => b.tgl.localeCompare(a.tgl))[0]; return n ? n.skor : ''; })];
     });
     unduh('﻿' + [head, ...rows].map(r => r.map(q).join(';')).join('\r\n'), `rekap-${(AKTIF ? namaKelas(AKTIF) : 'semua-kelas').replace(/[^\w-]+/g, '-')}-${today()}.csv`, 'text/csv');
   };
