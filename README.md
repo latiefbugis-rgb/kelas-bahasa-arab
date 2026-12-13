@@ -61,6 +61,16 @@ Di GitHub, buka file `config.js` → ikon ✏️ (Edit) → ganti setiap `GANTI`
 
 Untuk materi yang beberapa halaman, buka materinya → **📷 Tambah dari foto** untuk menambah halaman berikutnya ke materi yang sama. Materi juga bisa ditulis atau diubah sendiri (**✍️ Tulis materi sendiri** / **✏️ Ubah**) dengan tanda sederhana: `# ` judul bagian, `- ` butir daftar, `> ` terjemahan, `**tebal**`.
 
+### Guru: percakapan (hiwar) bersuara
+1. Buka sebuah materi → **🎬 Percakapan → + Buat percakapan dari materi ini**.
+2. (Boleh) isi **permintaan tambahan**, misal *suasana di pasar*. Ketuk **📋 Salin perintah**: isi materi dan kosakatanya ikut tersalin, jadi tidak perlu foto.
+3. Tempel di Claude (obrolan baru), kirim, salin seluruh jawabannya, tempel di aplikasi → **Periksa hasil**.
+4. Periksa naskahnya: nama & jenis tokoh (👨 laki-laki / 👩 perempuan), urutan kalimat (▲▼), harakat, dan terjemahan. Dengarkan tiap kalimat dengan 🔊. **💾 Simpan**.
+
+Percakapan juga bisa ditulis sendiri (**✍️ Tulis percakapan sendiri**) dan diubah kapan saja lewat ✏️.
+
+Saat diputar, kalimat muncul satu per satu seperti video dan dibacakan dengan suara tokohnya (laki-laki/perempuan). Ada tombol ⏮ ⏭, 🐢 pelan, tampil/sembunyikan arti, dan **🎭 Saya jadi …**: aplikasi berhenti di giliran tokoh itu agar murid mengucapkannya sendiri, lalu murid mengetuk **Lanjut**. Untuk dibagikan sebagai video, rekam layar HP saat percakapan diputar.
+
 ### Guru: beberapa kelas
 - Pilih kelas di **pojok kanan atas** (muncul bila ada lebih dari satu kelas). Materi, kamus, absensi, murid, dan unduhan mengikuti kelas yang dipilih. **Semua kelas** menampilkan semuanya.
 - Materi baru dari foto masuk ke kelas yang sedang dipilih (atau semua kelas bila *Semua kelas*). Ubah lewat materi → **✏️ Ubah → Untuk kelas**.
