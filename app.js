@@ -913,6 +913,27 @@ function namaSumber(sumber) {
   if (sumber.startsWith('ids:')) return 'Ulang kata yang salah';
   return sumber === 'belum' ? 'Kata yang belum hafal' : 'Semua kosakata';
 }
+// ---------- bunyi benar / salah (dibuat langsung, tanpa file suara) ----------
+let BUNYI = localStorage.getItem('arab-bunyi') !== '0', AC = null;
+function bunyi(jenis) {
+  if (!BUNYI) return;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === 'suspended') AC.resume();
+    const t0 = AC.currentTime + 0.02;
+    const nada = (f, mulai, lama, tipe, vol) => {
+      const o = AC.createOscillator(), g = AC.createGain();
+      o.type = tipe; o.frequency.setValueAtTime(f, t0 + mulai);
+      g.gain.setValueAtTime(0.0001, t0 + mulai);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + mulai + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + mulai + lama);
+      o.connect(g); g.connect(AC.destination); o.start(t0 + mulai); o.stop(t0 + mulai + lama + 0.05);
+    };
+    if (jenis === 'benar') { nada(880, 0, 0.18, 'sine', 0.35); nada(1318.5, 0.1, 0.32, 'sine', 0.35); }
+    else if (jenis === 'salah') { nada(196, 0, 0.22, 'square', 0.12); nada(147, 0.18, 0.34, 'square', 0.12); }
+    else if (jenis === 'selesai') { [523.3, 659.3, 784, 1046.5].forEach((f, i) => nada(f, i * 0.12, i === 3 ? 0.6 : 0.22, 'triangle', 0.3)); }
+  } catch (e) { }
+}
 function viewLatihanAwal(o) {
   live = null; Q = null;
   if (o) Object.assign(LAT, o);
@@ -931,6 +952,8 @@ function viewLatihanAwal(o) {
       <div class="mu" style="margin-top:4px" id="lDesk">${esc(TIPE[LAT.tipe].d)}</div>
       <label>Jumlah soal</label>
       <div class="chips" id="lN">${[5, 10, 20, 30].map(n => `<button data-n="${n}" class="${n === LAT.n ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <label>Bunyi saat menjawab</label>
+      <div class="chips" id="lBunyi"><button data-b="1" class="${BUNYI ? 'on' : ''}">🔔 Nyala</button><button data-b="0" class="${BUNYI ? '' : 'on'}">🔕 Mati</button></div>
       <button class="w100" id="lMulai" style="margin-top:14px" ${pool.length < (LAT.tipe === 'kartu' ? 1 : 4) || KATA.length < 4 ? 'disabled' : ''}>Mulai latihan</button>
       ${KATA.length < 4 ? '<div class="mu" style="margin-top:6px">Latihan bisa dimulai setelah ada minimal 4 kosakata di kamus.</div>' : pool.length < 4 ? '<div class="mu" style="margin-top:6px">Kosakata di pilihan ini kurang dari 4.</div>' : ''}
     </div>
@@ -938,6 +961,7 @@ function viewLatihanAwal(o) {
   $('#lSum').onchange = e => viewLatihanAwal({ sumber: e.target.value });
   $$('#lTipe button').forEach(b => b.onclick = () => viewLatihanAwal({ tipe: b.dataset.t }));
   $$('#lN button').forEach(b => b.onclick = () => viewLatihanAwal({ n: +b.dataset.n }));
+  $$('#lBunyi button').forEach(b => b.onclick = () => { BUNYI = b.dataset.b === '1'; localStorage.setItem('arab-bunyi', BUNYI ? '1' : '0'); viewLatihanAwal(); if (BUNYI) bunyi('benar'); });
   $('#lMulai').onclick = mulaiLatihan;
 }
 function riwayatLatihanHtml(list, maks, hapus) {
@@ -999,7 +1023,7 @@ function tampilSoal() {
       const w = s.w;
       $('#qBalik').innerHTML = `<div style="font-size:22px;font-weight:700">${esc(w.arti)}</div>${[w.lain && `${lainLabel(w)}: <span class="ar" style="font-size:22px">${esc(w.lain)}</span>`, w.mashdar && `Mashdar: <span class="ar" style="font-size:22px">${esc(w.mashdar)}</span>`, w.amr && `Amr: <span class="ar" style="font-size:22px">${esc(w.amr)}</span>`].filter(Boolean).map(x => `<div class="mu">${x}</div>`).join('')}`;
       $('#qNilai').innerHTML = `<div class="r" style="margin-top:12px"><button class="o" id="qBelum" style="border-color:var(--rd);color:var(--rd)">🔁 Belum hafal</button><button id="qHafal" style="background:var(--ok);color:#fff">✅ Sudah hafal</button></div>`;
-      $('#qBelum').onclick = () => jawabSoal(false); $('#qHafal').onclick = () => jawabSoal(true);
+      $('#qBelum').onclick = () => { bunyi('salah'); jawabSoal(false); }; $('#qHafal').onclick = () => { bunyi('benar'); jawabSoal(true); };
     };
   } else {
     say(`${atas}<div class="soal"><div class="mu">${esc(s.tanya)}</div><div class="${s.qAr ? 'q ar' : 'ql'}">${esc(s.q)}</div>${s.qAr ? tombolUcap(s.q) : ''}</div>
@@ -1008,6 +1032,7 @@ function tampilSoal() {
       const pilih = s.opsi[+b.dataset.i], benar = pilih === s.jawab;
       $$('#qOpsi button').forEach(x => { x.disabled = true; x.style.opacity = 1; if (s.opsi[+x.dataset.i] === s.jawab) x.classList.add('benar'); });
       if (!benar) b.classList.add('salah');
+      bunyi(benar ? 'benar' : 'salah'); if (navigator.vibrate && !benar) try { navigator.vibrate(120); } catch (e) { }
       $('#qInfo').innerHTML = `${infoKataHtml(s.w)}<button class="w100" id="qLanjut" style="margin-top:4px">${Q.i + 1 < n ? 'Lanjut →' : 'Lihat hasil'}</button>`;
       $('#qLanjut').onclick = () => jawabSoal(benar);
       if (benar) setTimeout(() => { if ($('#qLanjut')) $('#qLanjut').focus(); }, 0);
@@ -1023,6 +1048,7 @@ function jawabSoal(benar) {
 async function selesaiLatihan() {
   const total = Q.jawab.length, benar = Q.jawab.filter(j => j.ok).length, nilai = Math.round(benar / total * 100);
   const salah = [...new Set(Q.jawab.filter(j => !j.ok).map(j => j.id))];
+  setTimeout(() => bunyi('selesai'), 350);
   const pesan = nilai === 100 ? 'Mumtaz! Sempurna 🌟' : nilai >= 80 ? 'Jayyid jiddan! 👏' : nilai >= 60 ? 'Jayyid, terus berlatih 💪' : 'Ayo ulangi lagi, pasti bisa 🤲';
   say(`<div class="c" style="text-align:center"><div class="mu">${esc(Q.sumber)} · ${esc(TIPE[Q.mode].n)}</div>
       <div style="font-size:56px;font-weight:800;color:var(--p)">${nilai}</div><div>${benar} dari ${total} ${Q.mode === 'kartu' ? 'sudah hafal' : 'benar'}</div><div style="margin-top:6px;font-weight:600">${pesan}</div>
