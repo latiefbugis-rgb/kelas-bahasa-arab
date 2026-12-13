@@ -66,7 +66,7 @@ Untuk materi yang beberapa halaman, buka materinya → **📷 Tambah dari foto**
 2. Di aplikasi, buka materinya → **🎬 Video → + Tambah video (link YouTube)**.
 3. Isi judul, tempel link, lalu **💾 Simpan video**. Video langsung bisa ditonton murid di halaman materi itu.
 
-Video bisa diubah (✏️) atau dilepas dari materi (🗑); video di YouTube tidak ikut terhapus. Satu materi boleh punya beberapa video.
+Video bisa diubah (✏️) atau dilepas dari materi (🗑); video di YouTube tidak ikut terhapus. Satu materi boleh punya beberapa video. Link YouTube Shorts (video tegak) ditampilkan tegak; link langsung ke file .mp4 juga bisa diputar.
 
 ### Guru: beberapa kelas
 - Pilih kelas di **pojok kanan atas** (muncul bila ada lebih dari satu kelas). Materi, kamus, absensi, murid, dan unduhan mengikuti kelas yang dipilih. **Semua kelas** menampilkan semuanya.
