@@ -61,6 +61,9 @@ Di GitHub, buka file `config.js` → ikon ✏️ (Edit) → ganti setiap `GANTI`
 
 Untuk materi yang beberapa halaman, buka materinya → **📷 Tambah dari foto** untuk menambah halaman berikutnya ke materi yang sama. Materi juga bisa ditulis atau diubah sendiri (**✍️ Tulis materi sendiri** / **✏️ Ubah**) dengan tanda sederhana: `# ` judul bagian, `- ` butir daftar, `> ` terjemahan, `**tebal**`.
 
+### Guru: urutan materi
+Di daftar **📖 Materi**, tahan pegangan **⠿** di kanan sebuah materi lalu geser ke atas/bawah. Urutan langsung tersimpan dan murid melihat urutan yang sama.
+
 ### Guru: video materi (YouTube)
 1. Unggah video ke YouTube dengan visibilitas **Tidak publik (Unlisted)**, lalu ketuk **Bagikan → Salin link**.
 2. Di aplikasi, buka materinya → **🎬 Video → + Tambah video (link YouTube)**.

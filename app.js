@@ -497,12 +497,64 @@ function viewMateri() {
       <button class="o w100" id="mBaru" style="margin:8px 0 12px">✍️ Tulis materi sendiri</button>
       ${tersembunyi ? `<div class="c" style="border-color:var(--wn)"><div class="mu">Menampilkan materi <b>${esc(namaKelas(AKTIF))}</b> saja. ${tersembunyi} materi lain ada di kelas lain${tanpaKelas ? ' atau belum punya kelas' : ''}.</div><button class="o sm" id="mSemua" style="margin-top:6px">Tampilkan semua kelas</button></div>` : ''}
       ${!tersembunyi && tanpaKelas && KELAS.length ? `<div class="c" style="border-color:var(--wn)"><div class="mu">⚠️ ${tanpaKelas} materi belum punya kelas, sehingga <b>belum terlihat oleh murid</b>. Buka materinya → ✏️ Ubah → pilih kelas.</div></div>` : ''}` : ''}
-    <div class="c">${list.map(m => {
+    ${ROLE === 'guru' && list.length > 1 ? '<div class="mu" style="margin:0 2px 6px">Geser <b>⠿</b> ke atas/bawah untuk mengubah urutan materi.</div>' : ''}
+    <div class="c" id="mList">${list.map(m => {
       const n = kataMateri(m.id).length;
-      return `<div class="row" data-id="${m.id}"><div class="g"><b dir="auto">${esc(m.judul || 'Tanpa judul')}</b><div class="mu">${n} kosakata${m.urut != null ? ` · Pelajaran ${esc(m.urut)}` : ''}${ROLE === 'guru' && (semuaK || !(m.kelas || []).some(k => kelasById(k))) ? ' · ' + esc((m.kelas || []).map(namaKelas).filter(Boolean).join(', ') || '⚠️ belum ada kelas') : ''}</div></div><span class="mu">›</span></div>`;
+      return `<div class="row" data-id="${m.id}"><div class="g"><b dir="auto">${esc(m.judul || 'Tanpa judul')}</b><div class="mu">${n} kosakata${m.urut != null ? ` · Pelajaran ${esc(m.urut)}` : ''}${ROLE === 'guru' && (semuaK || !(m.kelas || []).some(k => kelasById(k))) ? ' · ' + esc((m.kelas || []).map(namaKelas).filter(Boolean).join(', ') || '⚠️ belum ada kelas') : ''}</div></div>${ROLE === 'guru' && list.length > 1 ? '<span class="geser" title="Geser untuk mengubah urutan" aria-label="Geser untuk mengubah urutan">⠿</span>' : '<span class="mu">›</span>'}</div>`;
     }).join('') || `<div class="empty">${ROLE === 'guru' ? 'Belum ada materi. Ketuk <b>📷 Tambah materi dari foto</b>.' : 'Guru belum menambahkan materi.'}</div>`}</div>`);
-  $$('#app .row[data-id]').forEach(r => r.onclick = () => viewMateriDetail(r.dataset.id));
+  $$('#app .row[data-id]').forEach(r => r.onclick = e => { if (!e.target.closest('.geser')) viewMateriDetail(r.dataset.id); });
+  if (ROLE === 'guru') pasangGeser($('#mList'), simpanUrutMateri);
   if (ROLE === 'guru') { $('#mFoto').onclick = () => viewImpor(); $('#mBaru').onclick = () => editMateri(null); if ($('#mSemua')) $('#mSemua').onclick = () => pilihKelas(''); }
+}
+// Geser baris (sentuh atau tetikus) lewat pegangan ⠿ untuk mengubah urutan
+function pasangGeser(box, selesai) {
+  if (!box) return;
+  box.querySelectorAll('.row .geser').forEach(h => {
+    h.onpointerdown = e => {
+      if (e.button > 0) return;
+      e.preventDefault();
+      const row = h.closest('.row'), awal = [...box.querySelectorAll('.row[data-id]')].map(r => r.dataset.id);
+      const pegang = e.clientY - row.getBoundingClientRect().top;
+      let y = e.clientY, gulir = 0, raf = 0;
+      row.classList.add('drag'); h.setPointerCapture(e.pointerId);
+      const atur = () => {
+        row.style.transform = '';
+        const asal = row.getBoundingClientRect().top;
+        row.style.transform = `translateY(${y - pegang - asal}px)`;
+        const tengah = y - pegang + row.offsetHeight / 2;
+        const sb = row.previousElementSibling, ss = row.nextElementSibling;
+        if (sb && sb.matches('.row[data-id]') && tengah < sb.getBoundingClientRect().top + sb.offsetHeight / 2) { box.insertBefore(row, sb); atur(); }
+        else if (ss && ss.matches('.row[data-id]') && tengah > ss.getBoundingClientRect().top + ss.offsetHeight / 2) { box.insertBefore(ss, row); atur(); }
+      };
+      const putar = () => { if (gulir) { window.scrollBy(0, gulir); atur(); } raf = requestAnimationFrame(putar); };
+      raf = requestAnimationFrame(putar);
+      h.onpointermove = ev => {
+        y = ev.clientY; const tepi = 70;
+        gulir = y < tepi ? -8 : y > window.innerHeight - tepi - 64 ? 8 : 0;
+        atur();
+      };
+      h.onpointerup = h.onpointercancel = () => {
+        cancelAnimationFrame(raf); h.onpointermove = h.onpointerup = h.onpointercancel = null;
+        row.classList.remove('drag'); row.style.transform = '';
+        const akhir = [...box.querySelectorAll('.row[data-id]')].map(r => r.dataset.id);
+        if (akhir.join() !== awal.join()) selesai(akhir);
+      };
+    };
+  });
+}
+// Simpan urutan baru. Bila hanya sebagian materi tampil (satu kelas), materi lain tetap di posisinya.
+async function simpanUrutMateri(ids) {
+  const semua = urutMateri().map(m => m.id), tampil = new Set(ids);
+  const posisi = semua.map((id, i) => tampil.has(id) ? i : -1).filter(i => i >= 0);
+  posisi.forEach((p, j) => { semua[p] = ids[j]; });
+  const ubah = [];
+  semua.forEach((id, i) => { const m = MATERI.find(x => x.id === id); if (m && m.urut !== i + 1) { m.urut = i + 1; ubah.push(m); } });
+  if (!ubah.length) return;
+  viewMateri();
+  try {
+    for (let i = 0; i < ubah.length; i += 400) { const b = fb.db.batch(); ubah.slice(i, i + 400).forEach(m => b.update(fb.db.collection('materi').doc(m.id), { urut: m.urut })); await b.commit(); }
+    toast('Urutan materi tersimpan');
+  } catch (e) { toast(errTeks(e)); }
 }
 function viewMateriDetail(id) {
   live = () => viewMateriDetail(id);

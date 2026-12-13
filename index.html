@@ -42,6 +42,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .mu{color:var(--mu);font-size:13px}
 .row{display:flex;gap:10px;align-items:center;border-top:1px solid var(--bd);padding:10px 0;cursor:pointer}
 .row:first-child{border-top:0}
+.geser{flex:0 0 auto;font-size:24px;line-height:1;color:var(--mu);padding:10px 8px;margin:-10px -4px -10px 0;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.row.drag{position:relative;z-index:5;background:var(--card);box-shadow:0 8px 24px rgba(0,0,0,.18);border-radius:10px;opacity:.97}
+.row.drag .geser{cursor:grabbing;color:var(--p)}
+.row.drag+.row{border-top-color:transparent}
 .row>.g{flex:1;min-width:0}
 .tag{display:inline-block;font-size:11px;padding:1px 8px;border-radius:20px;border:1px solid var(--bd);color:var(--mu);white-space:nowrap;vertical-align:middle}
 .tag.isim{border-color:var(--ac);color:var(--ac)}.tag.fiil{border-color:var(--p);color:var(--p)}.tag.harf{border-color:var(--wn);color:var(--wn)}
