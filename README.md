@@ -61,6 +61,15 @@ Di GitHub, buka file `config.js` → ikon ✏️ (Edit) → ganti setiap `GANTI`
 
 Untuk materi yang beberapa halaman, buka materinya → **📷 Tambah dari foto** untuk menambah halaman berikutnya ke materi yang sama. Materi juga bisa ditulis atau diubah sendiri (**✍️ Tulis materi sendiri** / **✏️ Ubah**) dengan tanda sederhana: `# ` judul bagian, `- ` butir daftar, `> ` terjemahan, `**tebal**`.
 
+### Guru: langganan bulanan (bayar dulu, baru bisa membuka aplikasi)
+1. **⚙️ Atur → Kelas → Ubah** → centang **💳 Wajib bayar bulanan**, isi **masa tenggang** (hari), **Simpan**. Kelas yang tidak dicentang tetap gratis.
+2. **⚙️ Atur → 💳 Langganan bulanan**: isi **nomor WhatsApp guru** (ditampilkan kepada murid yang langganannya habis).
+3. Setiap murid membayar: **👥 Murid → nama murid → ✅ Sudah bayar 1 bulan** (atau **3 bulan**). Bila masih aktif/masa tenggang, perpanjangan dihitung dari tanggal habis; bila sudah lewat, dihitung dari hari ini. Tanggal juga bisa diatur sendiri.
+4. Kelas instansi yang dibayar sekaligus: **👥 Murid → ✅ Aktifkan semua 1 bulan**.
+5. **📲 Ingatkan yang belum bayar** membuka WhatsApp dengan daftar nama yang belum bayar.
+
+Murid yang langganannya habis (lewat masa tenggang) melihat layar 🔒 dan tidak bisa membuka materi, kamus, maupun latihan. Begitu guru mencatat pembayaran, aplikasi murid terbuka sendiri. Pembatasan ini juga ada di `firestore.rules`, jadi **setiap kali file aturan berubah, tempel ulang ke Firebase → Firestore → Rules → Publish**.
+
 ### Guru: urutan materi
 Di daftar **📖 Materi**, tahan pegangan **⠿** di kanan sebuah materi lalu geser ke atas/bawah. Urutan langsung tersimpan dan murid melihat urutan yang sama.
 

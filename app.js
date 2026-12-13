@@ -251,7 +251,10 @@ const muridTampil = () => muridUntuk(kidAktif());
 const tglA = a => a.tgl || a.id;
 const kodeOk = k => /^[A-Za-z0-9_-]{4,40}$/.test(k);
 async function hapusDocs(refs) { for (let i = 0; i < refs.length; i += 400) { const b = fb.db.batch(); refs.slice(i, i + 400).forEach(r => b.delete(r)); await b.commit(); } }
-function segarkan() { if (live) live(); }
+function segarkan() {
+  if (ROLE === 'murid' && ME.sid && live) { const m = muridById(ME.sid); if (m && kelasById(m.kelas) && !statusBayar(m).boleh) return viewKunci(m); }
+  if (live) live();
+}
 function stopAll() { unsub.forEach(f => { try { f(); } catch (e) { } }); unsub = []; }
 
 // ---------- navigasi bawah ----------
@@ -467,10 +470,27 @@ function mulaiGuru(u, admin) {
   ]);
   keTab('materi');
 }
-function jalankanMurid() {
+async function jalankanMurid() {
   stopAll();
   const db = fb.db, ambil = s => s.docs.map(d => Object.assign({ id: d.id }, d.data()));
-  const putus = e => { stopAll(); $('#nav').style.display = 'none'; viewGabung(e && e.code && e.code.includes('permission') ? 'Kode kelas sudah diganti. Masukkan kode yang baru.' : errTeks(e)); };
+  // Ambil data kelas & murid dulu untuk memeriksa langganan
+  const cekLangganan = async () => {
+    try {
+      const [k, m, c] = await Promise.all([db.collection('kelas').doc(KID).get(), db.collection('murid').doc(ME.sid).get(), db.collection('config').doc('umum').get().catch(() => null)]);
+      if (k.exists) KELAS = KELAS.filter(x => x.id !== k.id).concat([Object.assign({ id: k.id }, k.data())]);
+      if (m.exists) MURID = MURID.filter(x => x.id !== m.id).concat([Object.assign({ id: m.id }, m.data())]);
+      if (c && c.exists) CONF = c.data();
+    } catch (e) { }
+    const mm = muridById(ME.sid);
+    return mm && !statusBayar(mm).boleh ? mm : null;
+  };
+  const terkunci = await cekLangganan();
+  if (terkunci) return viewKunci(terkunci);
+  const putus = async e => {
+    stopAll(); $('#nav').style.display = 'none';
+    if (e && e.code && e.code.includes('permission')) { const t = await cekLangganan(); if (t) return viewKunci(t); }
+    viewGabung(e && e.code && e.code.includes('permission') ? 'Kode kelas sudah diganti. Masukkan kode yang baru.' : errTeks(e));
+  };
   langganan(putus);
   unsub.push(db.collection('nilai').where('sid', '==', ME.sid).onSnapshot(s => { NILAI = ambil(s); segarkan(); }, putus));
   unsub.push(db.collection('hasil').where('sid', '==', ME.sid).onSnapshot(s => { HASIL = ambil(s); segarkan(); }, putus));
@@ -493,7 +513,7 @@ function viewMateri() {
   // Guru: beri tahu bila ada materi yang tidak tampil karena pilihan kelas, atau materi tanpa kelas
   const tersembunyi = ROLE === 'guru' && AKTIF ? MATERI.length - list.length : 0;
   const tanpaKelas = ROLE === 'guru' ? MATERI.filter(m => !(m.kelas || []).some(k => kelasById(k))).length : 0;
-  say(`${ROLE === 'guru' ? `<button class="w100" id="mFoto">📷 Tambah materi dari foto</button>
+  say(`${pengingatBayarHtml()}${ROLE === 'guru' ? `<button class="w100" id="mFoto">📷 Tambah materi dari foto</button>
       <button class="o w100" id="mBaru" style="margin:8px 0 12px">✍️ Tulis materi sendiri</button>
       ${tersembunyi ? `<div class="c" style="border-color:var(--wn)"><div class="mu">Menampilkan materi <b>${esc(namaKelas(AKTIF))}</b> saja. ${tersembunyi} materi lain ada di kelas lain${tanpaKelas ? ' atau belum punya kelas' : ''}.</div><button class="o sm" id="mSemua" style="margin-top:6px">Tampilkan semua kelas</button></div>` : ''}
       ${!tersembunyi && tanpaKelas && KELAS.length ? `<div class="c" style="border-color:var(--wn)"><div class="mu">⚠️ ${tanpaKelas} materi belum punya kelas, sehingga <b>belum terlihat oleh murid</b>. Buka materinya → ✏️ Ubah → pilih kelas.</div></div>` : ''}` : ''}
@@ -1153,7 +1173,7 @@ function viewProgresSaya() {
   const m = muridById(ME.sid);
   say(`<h2>📈 Perkembangan ${esc(m ? m.nama : '')}</h2>${progresHtml(ME.sid)}
     <div class="c"><h2>🔊 Suara pengucapan</h2>${pilihanSuaraHtml(false)}${petunjukSuaraHtml()}</div>
-    <div class="c"><h2>Akun</h2><div class="mu">Masuk sebagai <b>${esc(m ? m.nama : '')}</b>${namaKelas(KID) ? ' · ' + esc(namaKelas(KID)) : ''}.</div>
+    <div class="c"><h2>Akun</h2><div class="mu">Masuk sebagai <b>${esc(m ? m.nama : '')}</b>${namaKelas(KID) ? ' · ' + esc(namaKelas(KID)) : ''}.</div>${tagBayar(m) ? '<div style="margin-top:6px">' + tagBayar(m) + '</div>' : ''}
       <button class="o w100" id="ganti" style="margin-top:8px">Bukan saya – ganti nama</button>
       <button class="o w100" id="out" style="margin-top:8px">Keluar</button></div>`);
   pasangProgres(ME.sid);
@@ -1166,8 +1186,12 @@ function viewMuridList() {
   live = viewMuridList;
   const ms = muridTampil(), semuaK = !AKTIF && KELAS.length > 1;
   say(`<div class="r" style="margin-bottom:10px"><button id="mTambah">+ Tambah murid</button></div>
-    <div class="c">${ms.map(m => { const R = ringkas(m.id); return `<div class="row" data-id="${m.id}"><div class="g"><b>${esc(m.nama)}</b>${semuaK ? ` <span class="tag">${esc(namaKelas(m.kelas) || 'tanpa kelas')}</span>` : ''}<div class="mu">Hadir ${R.persen ?? '–'}${R.persen != null ? '%' : ''} · Latihan ${R.hs.length}× (rata-rata ${R.rata ?? '–'}) · Hafal ${R.hafal} kata</div></div><span class="mu">›</span></div>`; }).join('') || '<div class="empty">Belum ada murid.</div>'}</div>`);
+    ${(AKTIF ? [AKTIF] : urutKelas().map(k => k.id)).map(ringkasBayarHtml).join('')}
+    <div class="c">${ms.map(m => { const R = ringkas(m.id); return `<div class="row" data-id="${m.id}"><div class="g"><b>${esc(m.nama)}</b>${semuaK ? ` <span class="tag">${esc(namaKelas(m.kelas) || 'tanpa kelas')}</span>` : ''}${tagBayar(m) ? '<div style="margin:2px 0">' + tagBayar(m) + '</div>' : ''}<div class="mu">Hadir ${R.persen ?? '–'}${R.persen != null ? '%' : ''} · Latihan ${R.hs.length}× (rata-rata ${R.rata ?? '–'}) · Hafal ${R.hafal} kata</div></div><span class="mu">›</span></div>`; }).join('') || '<div class="empty">Belum ada murid.</div>'}</div>`);
   $$('#app .row[data-id]').forEach(r => r.onclick = () => viewMuridDetail(r.dataset.id));
+  if (AKTIF) pasangRingkasBayar(AKTIF);
+  else if (KELAS.length === 1) pasangRingkasBayar(KELAS[0].id);
+  else $$('#byKelas1,#byIngat').forEach(b => { b.disabled = true; b.title = 'Pilih kelas di pojok kanan atas'; });
   $('#mTambah').onclick = () => {
     bukaSheet(`<h2>Tambah murid</h2><label>Kelas</label><select id="tKelas">${urutKelas().map(k => `<option value="${k.id}" ${k.id === AKTIF ? 'selected' : ''}>${esc(k.nama)}</option>`).join('')}</select>
       <label>Nama murid (satu nama per baris)</label><textarea id="tNama" style="min-height:160px" placeholder="Ahmad\nFatimah\nZaid"></textarea>
@@ -1186,7 +1210,7 @@ function viewMuridDetail(sid) {
   live = () => viewMuridDetail(sid);
   const m = muridById(sid); if (!m) return viewMuridList();
   say(`<button class="o sm" id="back">‹ Daftar murid</button>
-    <h2 style="margin-top:10px">${esc(m.nama)}</h2><div class="mu" style="margin:-4px 0 8px">${esc(namaKelas(m.kelas) || 'Belum ada kelas')}</div>${progresHtml(sid)}
+    <h2 style="margin-top:10px">${esc(m.nama)}</h2><div class="mu" style="margin:-4px 0 8px">${esc(namaKelas(m.kelas) || 'Belum ada kelas')}</div>${kartuBayarHtml(m)}${progresHtml(sid)}
     ${KELAS.length > 1 ? `<label>Pindah ke kelas</label><select id="mKelas">${urutKelas().map(k => `<option value="${k.id}" ${k.id === m.kelas ? 'selected' : ''}>${esc(k.nama)}</option>`).join('')}</select>` : ''}
     <div class="r" style="margin-top:10px"><button class="o" id="mUbah">Ubah nama</button><button class="d" id="mHapus">Hapus murid</button></div>`);
   if ($('#mKelas')) $('#mKelas').onchange = async e => {
@@ -1194,7 +1218,7 @@ function viewMuridDetail(sid) {
     try { await fb.db.collection('murid').doc(sid).update({ kelas: e.target.value }); toast('Murid dipindahkan'); } catch (er) { toast(errTeks(er)); }
   };
   $('#back').onclick = viewMuridList;
-  pasangProgres(sid);
+  pasangProgres(sid); pasangKartuBayar(m);
   $('#mUbah').onclick = async () => { const n = prompt('Nama murid', m.nama); if (!n || !n.trim()) return; try { await fb.db.collection('murid').doc(sid).update({ nama: n.trim() }); } catch (e) { toast(errTeks(e)); } };
   $('#mHapus').onclick = async () => {
     if (!confirm(`Hapus ${m.nama} dari daftar murid? Riwayat latihan dan nilainya juga dihapus.`)) return;
@@ -1204,6 +1228,131 @@ function viewMuridDetail(sid) {
       toast('Murid dihapus'); viewMuridList();
     } catch (e) { toast(errTeks(e)); }
   };
+}
+
+// =================================================================
+//                    LANGGANAN / PEMBAYARAN BULANAN
+// =================================================================
+// kelas.wajibBayar (bool) & kelas.tenggang (hari). murid.aktif = 'YYYY-MM-DD' (hari terakhir aktif),
+// murid.aktifMs = akhir hari itu (dipakai aturan Firebase), murid.bayar = riwayat [{t, bulan, sampai}].
+const HARI_MS = 86400000;
+const akhirHari = s => new Date(s + 'T23:59:59.999').getTime();
+const tglPendek = s => { if (!s) return ''; const d = new Date(s + 'T00:00:00'); return `${d.getDate()} ${BULAN[d.getMonth()]} ${d.getFullYear()}`; };
+function tambahBulan(s, n) {
+  const d = new Date(s + 'T00:00:00'), hari = d.getDate();
+  d.setDate(1); d.setMonth(d.getMonth() + n);
+  const maks = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(hari, maks));
+  return tglStr(d);
+}
+const wajibBayar = kid => { const k = kelasById(kid); return !!(k && k.wajibBayar); };
+const tenggangKelas = kid => { const k = kelasById(kid); return k && k.tenggang != null ? Math.max(0, Number(k.tenggang) || 0) : 3; };
+// Status: bebas (kelas tidak wajib bayar), aktif, segera (≤5 hari), tenggang, habis, belum
+function statusBayar(m) {
+  if (!m || !wajibBayar(m.kelas)) return { k: 'bebas', boleh: true, teks: 'Tidak wajib bayar' };
+  if (!m.aktifMs || !m.aktif) return { k: 'belum', boleh: false, teks: 'Belum bayar' };
+  const sisa = Math.ceil((m.aktifMs - Date.now()) / HARI_MS), tg = tenggangKelas(m.kelas);
+  if (sisa > 5) return { k: 'aktif', boleh: true, sisa, teks: `Aktif s/d ${tglPendek(m.aktif)}` };
+  if (sisa > 0) return { k: 'segera', boleh: true, sisa, teks: `Habis ${sisa === 1 ? 'besok' : sisa + ' hari lagi'} (${tglPendek(m.aktif)})` };
+  if (m.aktifMs + tg * HARI_MS > Date.now()) return { k: 'tenggang', boleh: true, sisa, teks: `Masa tenggang, habis ${tglPendek(m.aktif)}` };
+  return { k: 'habis', boleh: false, sisa, teks: `Habis sejak ${tglPendek(m.aktif)}` };
+}
+const WARNA_BAYAR = { aktif: 'ok', segera: 'wn', tenggang: 'wn', habis: 'rd', belum: 'rd' };
+const tagBayar = m => { const s = statusBayar(m); return s.k === 'bebas' ? '' : `<span class="tagb ${WARNA_BAYAR[s.k]}">💳 ${esc(s.teks)}</span>`; };
+// Perpanjang n bulan. Masih aktif / masa tenggang: lanjut dari tanggal habis. Sudah lewat: mulai hari ini.
+function hitungPerpanjang(m, n) {
+  const kemarin = tglStr(new Date(Date.now() - HARI_MS));
+  const lanjut = m.aktif && m.aktifMs && m.aktifMs + tenggangKelas(m.kelas) * HARI_MS > Date.now();
+  return tambahBulan(lanjut ? m.aktif : kemarin, n);
+}
+function dataAktif(m, sampai, bulan) {
+  const riwayat = (Array.isArray(m.bayar) ? m.bayar : []).concat(bulan ? [{ t: Date.now(), bulan, sampai }] : []).slice(-36);
+  return { aktif: sampai || null, aktifMs: sampai ? akhirHari(sampai) : 0, bayar: riwayat };
+}
+async function catatBayar(m, n) {
+  const sampai = hitungPerpanjang(m, n);
+  if (!confirm(`${m.nama} sudah bayar ${n} bulan?\nAktif sampai ${fmtTgl(sampai)}.`)) return;
+  try { await fb.db.collection('murid').doc(m.id).update(dataAktif(m, sampai, n)); toast(`Aktif sampai ${tglPendek(sampai)}`); }
+  catch (e) { toast(errTeks(e)); }
+}
+async function aktifkanKelas(kid, n) {
+  const ms = muridUntuk(kid);
+  if (!ms.length) return toast('Belum ada murid di kelas ini');
+  if (!confirm(`Catat pembayaran ${n} bulan untuk SEMUA ${ms.length} murid ${namaKelas(kid)}?\n(Misalnya untuk kelas instansi yang dibayar sekaligus.)`)) return;
+  try {
+    for (let i = 0; i < ms.length; i += 400) { const b = fb.db.batch(); ms.slice(i, i + 400).forEach(m => b.update(fb.db.collection('murid').doc(m.id), dataAktif(m, hitungPerpanjang(m, n), n))); await b.commit(); }
+    toast(`${ms.length} murid diaktifkan`);
+  } catch (e) { toast(errTeks(e)); }
+}
+// Kartu ringkasan di daftar murid (guru)
+function ringkasBayarHtml(kid) {
+  if (!kid || !wajibBayar(kid)) return '';
+  const ms = muridUntuk(kid), st = ms.map(m => [m, statusBayar(m)]);
+  const n = k => st.filter(x => x[1].k === k).length;
+  const belum = st.filter(x => !x[1].boleh || x[1].k === 'tenggang');
+  return `<div class="c"><h2>💳 Langganan ${esc(namaKelas(kid))}</h2>
+    <div class="mu">${n('aktif')} aktif · ${n('segera')} segera habis · ${n('tenggang')} masa tenggang · ${n('habis') + n('belum')} belum bayar / habis</div>
+    <div class="r" style="margin-top:8px;flex-wrap:wrap"><button class="o sm" id="byKelas1">✅ Aktifkan semua 1 bulan</button>${belum.length ? '<button class="o sm" id="byIngat">📲 Ingatkan yang belum bayar</button>' : ''}</div></div>`;
+}
+function pasangRingkasBayar(kid) {
+  if ($('#byKelas1')) $('#byKelas1').onclick = () => aktifkanKelas(kid, 1);
+  if ($('#byIngat')) $('#byIngat').onclick = () => {
+    const ms = muridUntuk(kid).filter(m => { const s = statusBayar(m); return !s.boleh || s.k === 'tenggang'; });
+    const t = `Assalamu'alaikum 🙏\nMengingatkan iuran bulanan kelas *${namaKelas(kid)}* untuk:\n${ms.map((m, i) => `${i + 1}. ${m.nama}`).join('\n')}\n\nSetelah membayar, akses aplikasi kelas akan aktif kembali. Jazakumullahu khairan.`;
+    window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank');
+  };
+}
+// Kartu langganan di halaman satu murid (guru)
+function kartuBayarHtml(m) {
+  if (!wajibBayar(m.kelas)) return '';
+  const s = statusBayar(m), riw = (Array.isArray(m.bayar) ? m.bayar : []).slice(-6).reverse();
+  return `<div class="c"><h2>💳 Langganan</h2><div>${tagBayar(m)}</div>
+    <div class="r" style="margin-top:10px;flex-wrap:wrap"><button id="by1">✅ Sudah bayar 1 bulan</button><button class="o" id="by3">3 bulan</button></div>
+    <details style="margin-top:10px"><summary class="mu">Atur tanggal sendiri / nonaktifkan</summary>
+      <label>Aktif sampai tanggal</label><div class="r"><input type="date" id="byTgl" value="${esc(m.aktif || '')}"><button class="o f0" id="byTglOk">Simpan</button></div>
+      ${s.k !== 'belum' ? '<button class="o w100" id="byStop" style="margin-top:8px;color:var(--rd)">Nonaktifkan sekarang</button>' : ''}</details>
+    ${riw.length ? `<div class="mu" style="margin-top:10px">Riwayat: ${riw.map(r => `${fmtWaktu(r.t).split(',')[0]} – ${r.bulan} bln (s/d ${tglPendek(r.sampai)})`).join(' · ')}</div>` : ''}</div>`;
+}
+function pasangKartuBayar(m) {
+  if (!$('#by1')) return;
+  $('#by1').onclick = () => catatBayar(m, 1);
+  $('#by3').onclick = () => catatBayar(m, 3);
+  $('#byTglOk').onclick = async () => {
+    const v = $('#byTgl').value; if (!v) return toast('Pilih tanggal');
+    try { await fb.db.collection('murid').doc(m.id).update(dataAktif(m, v, 0)); toast(`Aktif sampai ${tglPendek(v)}`); } catch (e) { toast(errTeks(e)); }
+  };
+  if ($('#byStop')) $('#byStop').onclick = async () => {
+    if (!confirm(`Nonaktifkan akses ${m.nama} sekarang?`)) return;
+    const kemarin = tglStr(new Date(Date.now() - (tenggangKelas(m.kelas) + 1) * HARI_MS));
+    try { await fb.db.collection('murid').doc(m.id).update(dataAktif(m, kemarin, 0)); toast('Akses dinonaktifkan'); } catch (e) { toast(errTeks(e)); }
+  };
+}
+// Murid: layar terkunci saat langganan habis; terbuka sendiri begitu guru mencatat pembayaran
+function viewKunci(m) {
+  stopAll(); live = null; $('#nav').style.display = 'none';
+  const s = statusBayar(m), wa = String(CONF.wa || '').replace(/\D/g, '').replace(/^0/, '62');
+  const pesan = `Assalamu'alaikum, saya ${m ? m.nama : ''} (${namaKelas(KID)}) ingin membayar iuran bulanan kelas.`;
+  say(`<div class="c" style="text-align:center;padding:24px 16px"><div style="font-size:48px">🔒</div>
+    <h2 style="margin-top:6px">Langganan ${s.k === 'belum' ? 'belum aktif' : 'sudah berakhir'}</h2>
+    <div class="mu">${esc(m ? m.nama : '')}${namaKelas(KID) ? ' · ' + esc(namaKelas(KID)) : ''}<br>${esc(s.teks)}</div>
+    <div style="margin-top:12px">Silakan bayar iuran bulanan kepada guru. Setelah guru mencatat pembayaran, aplikasi akan terbuka kembali dengan sendirinya.</div>
+    ${wa ? `<a class="btn w100" style="margin-top:14px;padding:12px;border-radius:12px;background:#1d7a46;color:#fff" href="https://wa.me/${wa}?text=${encodeURIComponent(pesan)}" target="_blank" rel="noopener">📲 Hubungi guru lewat WhatsApp</a>` : ''}
+    <button class="o w100" id="kGanti" style="margin-top:10px">Bukan saya – ganti nama</button>
+    <button class="o w100" id="kOut" style="margin-top:8px">Keluar</button></div>`);
+  $('#kGanti').onclick = () => { stopAll(); pilihNama(); };
+  $('#kOut').onclick = () => { if (confirm('Keluar? Untuk masuk lagi perlu kode kelas.')) keluar(); };
+  let buka = false;
+  const db = fb.db, cek = () => { const mm = muridById(ME.sid); if (!buka && mm && statusBayar(mm).boleh) { buka = true; jalankanMurid(); } };
+  unsub.push(db.collection('config').doc('umum').onSnapshot(d => { CONF = d.exists ? d.data() : {}; }, () => { }));
+  unsub.push(db.collection('kelas').onSnapshot(s => { KELAS = s.docs.map(d => Object.assign({ id: d.id }, d.data())); cek(); }, () => { }));
+  unsub.push(db.collection('murid').onSnapshot(s => { MURID = s.docs.map(d => Object.assign({ id: d.id }, d.data())); cek(); }, () => { }));
+}
+// Murid: pengingat kecil saat langganan hampir habis / masa tenggang
+function pengingatBayarHtml() {
+  if (ROLE !== 'murid') return '';
+  const s = statusBayar(muridById(ME.sid));
+  if (s.k !== 'segera' && s.k !== 'tenggang') return '';
+  return `<div class="c" style="border-color:var(--wn)"><b>💳 ${s.k === 'tenggang' ? 'Langganan sudah habis (masa tenggang)' : 'Langganan segera habis'}</b><div class="mu">${esc(s.teks)}. Silakan bayar iuran bulanan kepada guru agar aplikasi tetap bisa dibuka.</div></div>`;
 }
 
 // =================================================================
@@ -1224,6 +1373,8 @@ async function viewAtur() {
     ${ME.admin ? `<div class="c"><h2>Guru lain</h2><div class="mu">Guru lain bisa mengisi materi, absensi, dan nilai. Mereka masuk lewat <b>Saya guru</b> dengan email ini.</div>
       <div id="gList">${guruLain.map(e => `<div class="row" style="cursor:default"><div class="g">${esc(e)}</div><button class="o sm" data-e="${esc(e)}">Hapus</button></div>`).join('') || '<div class="empty">Belum ada.</div>'}</div>
       <div class="r"><input id="gEm" type="email" autocapitalize="none" placeholder="email guru"><button class="f0" id="gAdd">+ Tambah</button></div></div>` : ''}
+    <div class="c"><h2>💳 Langganan bulanan</h2><div class="mu">Nyalakan <b>Wajib bayar bulanan</b> per kelas lewat tombol <b>Ubah</b> di atas. Catat pembayaran di 👥 Murid → nama murid → <b>✅ Sudah bayar</b>.<br>Nomor WhatsApp di bawah ditampilkan kepada murid yang langganannya habis.</div>
+      <label>Nomor WhatsApp guru</label><div class="r"><input id="sWa" type="tel" inputmode="tel" placeholder="08xxxxxxxxxx" value="${esc(CONF.wa || '')}"><button class="o f0" id="sWaOk">Simpan</button></div></div>
     <div class="c"><h2>🔊 Suara pengucapan</h2>${pilihanSuaraHtml(false)}${petunjukSuaraHtml()}</div>
     <div class="c"><h2>Coba latihan</h2><div class="mu">Lihat latihan seperti yang dilihat murid${AKTIF ? ' ' + esc(namaKelas(AKTIF)) : ''}.</div><button class="o w100" id="sLat" style="margin-top:8px">✏️ Buka latihan (mode coba)</button></div>
     <div class="c"><h2>Unduh</h2><div class="mu">${AKTIF ? 'Untuk ' + esc(namaKelas(AKTIF)) : 'Untuk semua kelas'} (ganti kelas di pojok kanan atas).</div>
@@ -1240,12 +1391,17 @@ async function viewAtur() {
       <label>Nama kelas</label><input id="fkNama" value="${esc(k ? k.nama : '')}" placeholder="misal: Bahasa Arab Pemula">
       <label>Kode kelas (untuk murid masuk; huruf/angka tanpa spasi, minimal 4)</label><input id="fkKode" value="${esc(kodeLama)}" autocapitalize="none" autocomplete="off" placeholder="misal: arab2026a">
       ${k && kodeLama ? '<div class="mu" style="margin-top:4px">Jika kode diganti, murid kelas ini harus memasukkan kode baru.</div>' : ''}
+      <label class="cek" style="margin-top:14px"><input type="checkbox" id="fkBayar" ${k && k.wajibBayar ? 'checked' : ''}> 💳 Wajib bayar bulanan (murid yang belum bayar tidak bisa membuka aplikasi)</label>
+      <div id="fkTgBox" style="${k && k.wajibBayar ? '' : 'display:none'}"><label>Masa tenggang setelah tanggal habis (hari)</label><input id="fkTg" type="number" min="0" max="31" inputmode="numeric" value="${esc(k && k.tenggang != null ? k.tenggang : 3)}">
+        ${k && !k.wajibBayar && MURID.some(m => m.kelas === k.id) ? '<div class="mu" style="margin-top:4px">⚠️ Setelah disimpan, murid kelas ini yang belum dicatat bayar langsung terkunci. Catat dulu pembayarannya di 👥 Murid, atau pakai <b>✅ Aktifkan semua 1 bulan</b>.</div>' : ''}</div>
       <button class="w100" id="fkOk" style="margin-top:12px">Simpan</button>
       ${k ? '<button class="d w100" id="fkDel" style="margin-top:8px">Hapus kelas</button>' : ''}
       <button class="o w100" id="fkX" style="margin-top:8px">Batal</button>`);
     $('#fkX').onclick = tutupSheet;
+    $('#fkBayar').onchange = e => { $('#fkTgBox').style.display = e.target.checked ? '' : 'none'; };
     $('#fkOk').onclick = async () => {
       const nama = $('#fkNama').value.trim(), kode = $('#fkKode').value.trim();
+      const wajib = $('#fkBayar').checked, tg = Math.max(0, Math.min(31, parseInt($('#fkTg').value, 10) || 0));
       if (!nama) return toast('Isi nama kelas');
       if (!kodeOk(kode)) return toast('Kode: minimal 4 huruf/angka, tanpa spasi');
       if (kodeLama && kode !== kodeLama && !confirm('Ganti kode kelas? Murid kelas ini harus memasukkan kode baru.')) return;
@@ -1253,7 +1409,7 @@ async function viewAtur() {
       try {
         if (kode !== kodeLama) { const d = await db.collection('kode').doc(kode).get(); if (d.exists && d.data().kid !== kref.id) return toast('Kode itu sudah dipakai kelas lain'); }
         const b = db.batch();
-        b.set(kref, { nama, urut: k ? k.urut ?? 0 : KELAS.length + 1, t: k ? k.t || Date.now() : Date.now() });
+        b.set(kref, { nama, urut: k ? k.urut ?? 0 : KELAS.length + 1, t: k ? k.t || Date.now() : Date.now(), wajibBayar: wajib, tenggang: tg }, { merge: true });
         if (kode !== kodeLama) { if (kodeLama) b.delete(db.collection('kode').doc(kodeLama)); b.set(db.collection('kode').doc(kode), { kid: kref.id }); }
         await b.commit(); tutupSheet(); toast('Kelas tersimpan'); viewAtur();
       } catch (e) { toast(errTeks(e)); }
@@ -1285,6 +1441,11 @@ async function viewAtur() {
     $('#gAdd').onclick = () => { const e = $('#gEm').value.trim().toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(e)) return toast('Email tidak valid'); if (guruLain.includes(e)) return toast('Sudah ada'); simpanGuru([...guruLain, e]); };
     $$('#gList button[data-e]').forEach(b => b.onclick = () => { if (confirm(`Hapus ${b.dataset.e}?`)) simpanGuru(guruLain.filter(x => x !== b.dataset.e)); });
   }
+  $('#sWaOk').onclick = async () => {
+    const wa = $('#sWa').value.replace(/[^\d+]/g, '');
+    if (wa && wa.replace(/\D/g, '').length < 9) return toast('Nomor WhatsApp belum benar');
+    try { await fb.db.collection('config').doc('umum').set({ wa }, { merge: true }); CONF.wa = wa; toast('Nomor tersimpan'); } catch (e) { toast(errTeks(e)); }
+  };
   $('#sLat').onclick = () => viewLatihanAwal({ sumber: 'semua' });
   $('#sWord').onclick = () => unduhWord(kataTampil().sort(cmpKata));
   $('#sRekap').onclick = () => {

@@ -31,6 +31,17 @@ service cloud.firestore {
         && kodeAda(akses().kode);
     }
     function sidSaya() { return akses().sid; }
+    // Langganan: bila kelas murid "wajib bayar", murid hanya boleh membuka materi/kosakata/latihan
+    // sampai tanggal aktifnya (murid.aktifMs) ditambah masa tenggang kelas (hari).
+    function sudahBayar() {
+      let a = akses();
+      let k = get(/databases/$(database)/documents/kelas/$(get(/databases/$(database)/documents/kode/$(a.kode)).data.kid)).data;
+      return k.get('wajibBayar', false) != true
+        || (a.sid != ''
+          && get(/databases/$(database)/documents/murid/$(a.sid)).data.get('aktifMs', 0)
+             + k.get('tenggang', 0) * 86400000 > request.time.toMillis());
+    }
+    function muridAktif() { return isMurid() && sudahBayar(); }
 
     match /config/umum {
       allow read: if isGuru() || isMurid();
@@ -75,11 +86,11 @@ service cloud.firestore {
       allow write: if isGuru();
     }
     match /materi/{id} {
-      allow read: if isGuru() || isMurid();
+      allow read: if isGuru() || muridAktif();
       allow write: if isGuru();
     }
     match /kata/{id} {
-      allow read: if isGuru() || isMurid();
+      allow read: if isGuru() || muridAktif();
       allow write: if isGuru();
     }
     match /absen/{tgl} {
@@ -96,7 +107,7 @@ service cloud.firestore {
     // Hasil latihan: dikirim murid sendiri, tidak bisa diubah
     match /hasil/{id} {
       allow read: if isGuru() || (isMurid() && resource.data.sid == sidSaya());
-      allow create: if isMurid()
+      allow create: if muridAktif()
         && request.resource.data.keys().hasOnly(['sid', 'uid', 't', 'mode', 'sumber', 'benar', 'total', 'nilai', 'salah'])
         && request.resource.data.sid == sidSaya()
         && request.resource.data.uid == request.auth.uid
@@ -109,7 +120,7 @@ service cloud.firestore {
     // Kemajuan hafalan per kata, satu dokumen per murid
     match /progres/{sid} {
       allow read: if isGuru() || (isMurid() && sid == sidSaya());
-      allow create, update: if isMurid() && sid == sidSaya()
+      allow create, update: if muridAktif() && sid == sidSaya()
         && request.resource.data.keys().hasOnly(['k', 't']);
       allow delete: if isGuru();
     }
