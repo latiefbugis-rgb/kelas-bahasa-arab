@@ -65,7 +65,7 @@ function cariSuara() {
   suaraAr = suaraList.find(x => /^ar[-_]SA/i.test(x.lang)) || suaraList[0] || null;
 }
 // Suara yang dipakai + tinggi nada; bila tidak ada suara sesuai pilihan, nada diubah agar terdengar berat/ringan
-// g: paksa jenis suara (dipakai tokoh percakapan); tanpa g memakai pilihan pengguna
+// g: paksa jenis suara; tanpa g memakai pilihan pengguna
 function suaraDipakai(g) {
   const G = g || SUARA.g;
   let v = SUARA.uri && suaraList.find(x => x.voiceURI === SUARA.uri);
@@ -514,20 +514,20 @@ function viewMateriDetail(id) {
     ${ROLE === 'guru' ? `<div class="r" style="margin-bottom:10px"><button class="o sm" id="mEdit">✏️ Ubah</button><button class="o sm" id="mTambah">📷 Tambah dari foto</button></div>` : ''}
     <div class="mu" style="margin-bottom:4px">🔊 Ketuk teks Arab untuk mendengar pengucapannya.</div>
     <div class="c isi">${renderIsi(m.isi)}</div>${infoSuaraHtml()}
-    ${percMateri(m).length || ROLE === 'guru' ? `<div class="c"><h2>🎬 Percakapan (${percMateri(m).length})</h2>
-      <div id="mPerc">${percMateri(m).map(d => `<div class="row" data-p="${esc(d.id)}"><span style="font-size:24px">▶️</span><div class="g"><b dir="auto">${esc(d.judul)}</b><div class="mu">${d.tokoh.map(t => ikonTokoh(t) + ' ' + esc(t.nama)).join(' · ')} · ${d.baris.length} kalimat</div></div>${ROLE === 'guru' ? `<button class="o sm f0" data-pe="${esc(d.id)}">✏️</button>` : ''}</div>`).join('') || '<div class="mu">Belum ada percakapan untuk materi ini.</div>'}</div>
-      ${ROLE === 'guru' ? '<button class="o w100" id="mPercBaru" style="margin-top:8px">+ Buat percakapan dari materi ini</button>' : ''}</div>` : ''}
+    ${videoMateri(m).length || ROLE === 'guru' ? `<div class="c"><h2>🎬 Video (${videoMateri(m).length})</h2>
+      <div id="mVid">${videoMateri(m).map(videoHtml).join('') || '<div class="mu">Belum ada video untuk materi ini.</div>'}</div>
+      ${ROLE === 'guru' ? '<div id="mVidForm"></div><button class="o w100" id="mVidBaru" style="margin-top:8px">+ Tambah video (link YouTube)</button>' : ''}</div>` : ''}
     <div class="c"><h2>Kosakata materi ini (${kata.length})</h2>
       ${kata.length >= 4 ? `<button class="w100" id="mLat" style="margin-bottom:8px">✏️ Latihan kosakata materi ini</button>` : ''}
       <div id="mKata">${daftarKataHtml(kata, ROLE === 'murid' ? ME.sid : null)}</div></div>`);
   $('#back').onclick = () => { live = viewMateri; viewMateri(); };
   pasangKlikKata('#mKata');
   if ($('#mLat')) $('#mLat').onclick = () => { if (ROLE === 'murid') { curTab = 'latihan'; $$('#navIn button').forEach(b => b.classList.toggle('on', b.dataset.t === 'latihan')); } viewLatihanAwal({ sumber: 'm:' + id }); };
-  $$('#mPerc .row[data-p]').forEach(r => r.onclick = () => viewPercakapan(id, r.dataset.p));
   if (ROLE === 'guru') {
     $('#mEdit').onclick = () => editMateri(m); $('#mTambah').onclick = () => viewImpor(id);
-    $('#mPercBaru').onclick = () => viewPercImpor(id);
-    $$('#mPerc [data-pe]').forEach(b => b.onclick = e => { e.stopPropagation(); formPerc(id, percMateri(m).find(d => d.id === b.dataset.pe), false); });
+    $('#mVidBaru').onclick = () => formVideo(id, null);
+    $$('#mVid [data-ve]').forEach(b => b.onclick = () => formVideo(id, videoMateri(m).find(v => v.id === b.dataset.ve)));
+    $$('#mVid [data-vh]').forEach(b => b.onclick = () => hapusVideo(id, b.dataset.vh));
   }
 }
 function editMateri(m) {
@@ -653,193 +653,51 @@ function viewImporCek() {
 }
 
 // =================================================================
-//                    PERCAKAPAN (HIWAR) BERSUARA
+//                         VIDEO MATERI
 // =================================================================
-// Disimpan di dokumen materi: materi.percakapan = [{ id, judul, tokoh: [{nama, g}], baris: [{s, ar, tr}] }]
-const PERC_TOKOH = [{ nama: 'أَحْمَدُ', g: 'L' }, { nama: 'فَاطِمَةُ', g: 'P' }];
-const ikonTokoh = t => t && t.g === 'P' ? '👩' : '👨';
-const percMateri = m => m && Array.isArray(m.percakapan) ? m.percakapan : [];
-function rapikanPerc(j) {
-  const tk = (Array.isArray(j.tokoh) ? j.tokoh : []).slice(0, 2).map((t, i) => ({ nama: String(t && t.nama || PERC_TOKOH[i].nama).trim(), g: /^(p|f|w)/i.test(String(t && (t.jenis || t.g) || '')) ? 'P' : 'L' }));
-  while (tk.length < 2) tk.push(Object.assign({}, PERC_TOKOH[tk.length]));
-  const baris = (Array.isArray(j.baris) ? j.baris : []).map(b => ({ s: Number(b.tokoh ?? b.s) === 1 ? 1 : 0, ar: String(b.ar || '').trim(), tr: String(b.arti ?? b.tr ?? '').trim() })).filter(b => b.ar);
-  return { id: j.id || ('p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)), judul: String(j.judul || 'Percakapan').trim(), tokoh: tk, baris };
+// Disimpan di dokumen materi: materi.video = [{ id, judul, url }]
+const videoMateri = m => m && Array.isArray(m.video) ? m.video : [];
+function idYoutube(u) {
+  const x = String(u || '').trim().match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/|v\/))([A-Za-z0-9_-]{11})/);
+  return x ? x[1] : '';
 }
-function promptPerc(m, tambahan) {
-  const kata = kataMateri(m.id).map(w => `${tampilKata(w)} = ${w.arti}`).join('\n');
-  return `Saya guru bahasa Arab. Buatkan satu percakapan (hiwar) bahasa Arab sederhana untuk murid, berdasarkan materi dan kosakata di bawah.
-
-Balas HANYA dengan satu blok kode JSON, tanpa penjelasan lain, berbentuk:
-{"judul":"","tokoh":[{"nama":"","jenis":"L"},{"nama":"","jenis":"P"}],"baris":[{"tokoh":0,"ar":"","arti":""}]}
-
-Aturan:
-- Dua tokoh. "nama" ditulis dalam bahasa Arab berharakat (misalnya أَحْمَدُ). "jenis" = "L" untuk laki-laki atau "P" untuk perempuan. Sesuaikan dhamir dan bentuk kata kerja dengan jenis kelamin lawan bicara (misalnya أَنْتَ / أَنْتِ).
-- 8 sampai 14 kalimat, bergantian; "tokoh" = 0 atau 1 (urutan dalam daftar tokoh).
-- Pakai sebanyak mungkin kosakata dan pola kalimat dari materi. Kalimat pendek, sesuai tingkat murid, dan wajar seperti percakapan sehari-hari.
-- "ar" WAJIB berharakat lengkap. "arti" = terjemahan bahasa Indonesia.
-- "judul" = judul singkat dalam bahasa Indonesia.${tambahan ? `\n- Permintaan tambahan: ${tambahan}` : ''}
-
-MATERI: ${m.judul || ''}
-${m.isi || ''}
-
-KOSAKATA:
-${kata || '(belum ada)'}`;
+function stopSuara() { try { speechSynthesis.cancel(); } catch (e) { } }
+function videoHtml(v) {
+  const yt = idYoutube(v.url);
+  const isi = yt ? `<div class="vid${/\/shorts\//i.test(v.url) ? " tegak" : ""}"><iframe src="https://www.youtube-nocookie.com/embed/${yt}?rel=0&playsinline=1" title="${esc(v.judul || 'Video')}" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe></div>`
+    : /\.(mp4|webm|m4v)(\?|#|$)/i.test(v.url) ? `<video class="vidf" src="${esc(v.url)}" controls playsinline preload="metadata"></video>`
+    : `<a class="btn o w100" href="${esc(v.url)}" target="_blank" rel="noopener">▶️ Buka video</a>`;
+  return `<div class="vbox" data-v="${esc(v.id)}"><div class="r" style="align-items:center;margin-bottom:6px"><b class="g" dir="auto">${esc(v.judul || 'Video')}</b>${ROLE === 'guru' ? `<button class="o sm f0" data-ve="${esc(v.id)}">✏️</button><button class="o sm f0" data-vh="${esc(v.id)}">🗑</button>` : ''}</div>${isi}</div>`;
 }
-function viewPercImpor(mid) {
-  live = null; stopSuara();
-  const m = MATERI.find(x => x.id === mid); if (!m) return viewMateri();
-  say(`<button class="o sm" id="back">‹ ${esc(m.judul)}</button>
-    <h2 style="margin-top:10px">🎬 Buat percakapan</h2>
-    <div class="c">
-      <label style="margin-top:0">Permintaan tambahan (boleh kosong)</label><input id="pcTambah" placeholder="misal: suasana di pasar; tokohnya dua laki-laki">
-      <div class="step"><b>1</b><div class="g">Salin perintah. Isi materi dan kosakatanya sudah ikut tersalin, jadi tidak perlu foto.<br><button class="sm" id="pcSalin" style="margin-top:6px">📋 Salin perintah</button></div></div>
-      <div class="step"><b>2</b><div class="g">Buka Claude (sebaiknya obrolan baru), <b>tempel</b> perintahnya, lalu kirim.<br><a class="btn o sm" href="https://claude.ai/new" target="_blank" rel="noopener" style="margin-top:6px">Buka Claude ↗</a></div></div>
-      <div class="step"><b>3</b><div class="g">Salin <b>seluruh</b> jawaban Claude, lalu tempel di sini.</div></div>
-      <textarea id="pcTeks" placeholder="Tempel jawaban Claude di sini…" style="min-height:140px"></textarea>
-      <div id="pcMsg" style="color:var(--rd);font-size:13px;margin-top:6px"></div>
-      <button class="w100" id="pcCek" style="margin-top:8px">Periksa hasil</button>
-    </div>
-    <button class="o w100" id="pcManual">✍️ Tulis percakapan sendiri</button>`);
-  $('#back').onclick = () => viewMateriDetail(mid);
-  $('#pcSalin').onclick = async () => toast(await salin(promptPerc(m, $('#pcTambah').value.trim())) ? 'Perintah tersalin. Tempel di Claude.' : 'Gagal menyalin.');
-  $('#pcManual').onclick = () => formPerc(mid, rapikanPerc({ baris: [{ tokoh: 0, ar: 'اَلسَّلَامُ عَلَيْكُمْ', arti: "Assalamu'alaikum" }, { tokoh: 1, ar: 'وَعَلَيْكُمُ السَّلَامُ', arti: "Wa'alaikumussalam" }] }), true);
-  $('#pcCek').onclick = () => {
-    const t = $('#pcTeks').value; let j;
-    try { const a = t.indexOf('{'), b = t.lastIndexOf('}'); j = JSON.parse(t.slice(a, b + 1)); }
-    catch (e) { $('#pcMsg').textContent = 'Jawaban tidak terbaca. Pastikan menyalin seluruh jawaban Claude (termasuk tanda { di awal dan } di akhir).'; return; }
-    const d = rapikanPerc(j);
-    if (!d.baris.length) { $('#pcMsg').textContent = 'Tidak ada kalimat percakapan di jawaban itu.'; return; }
-    formPerc(mid, d, true);
+function formVideo(mid, v) {
+  const m = MATERI.find(x => x.id === mid); if (!m) return;
+  const box = $('#mVidForm'); if (!box) return;
+  box.innerHTML = `<div class="c" style="margin:8px 0 0">
+    <label>Judul video</label><input id="vJudul" dir="auto" value="${esc(v ? v.judul : '')}" placeholder="mis. Percakapan Pelajaran 17">
+    <label>Link video</label><input id="vUrl" inputmode="url" value="${esc(v ? v.url : '')}" placeholder="https://youtu.be/…">
+    <div class="mu" style="margin-top:4px">Tempel link dari YouTube (tombol <b>Bagikan → Salin link</b>).</div>
+    <div class="r" style="margin-top:10px"><button id="vSimpan">💾 Simpan video</button><button id="vBatal" class="o">Batal</button></div>
+    <div id="vMsg" class="mu" style="color:var(--rd)"></div></div>`;
+  $('#vBatal').onclick = () => { box.innerHTML = ''; };
+  $('#vSimpan').onclick = async () => {
+    const url = $('#vUrl').value.trim(), judul = $('#vJudul').value.trim();
+    if (!/^https?:\/\/\S+$/i.test(url)) { $('#vMsg').textContent = 'Link belum benar. Salin link dari YouTube lalu tempel di sini.'; return; }
+    const baru = { id: v ? v.id : 'v' + Date.now().toString(36), judul: judul || 'Video', url };
+    const lama = videoMateri(m), i = lama.findIndex(x => x.id === baru.id);
+    const list = lama.filter(x => x.id !== baru.id);
+    list.splice(i < 0 ? list.length : i, 0, baru);
+    $('#vSimpan').disabled = true;
+    try { await fb.db.collection('materi').doc(mid).update({ video: list, tu: Date.now() }); m.video = list; toast('Video tersimpan'); viewMateriDetail(mid); }
+    catch (e) { $('#vSimpan').disabled = false; toast(errTeks(e)); }
   };
+  $('#vUrl').focus();
 }
-// Penyunting naskah percakapan
-let PE = null;
-function formPerc(mid, d, baru) {
-  live = null; stopSuara();
-  PE = { mid, baru, d: JSON.parse(JSON.stringify(d)) };
-  gambarPE();
-}
-function gambarPE() {
-  const { mid, baru, d } = PE, m = MATERI.find(x => x.id === mid);
-  const opsiTokoh = s => d.tokoh.map((t, i) => `<option value="${i}" ${s === i ? 'selected' : ''}>${ikonTokoh(t)} ${esc(t.nama)}</option>`).join('');
-  say(`<button class="o sm" id="back">‹ ${esc(m ? m.judul : 'Kembali')}</button>
-    <h2 style="margin-top:10px">${baru ? 'Periksa percakapan' : 'Ubah percakapan'}</h2>
-    <div class="c"><label style="margin-top:0">Judul</label><input id="peJudul" dir="auto" value="${esc(d.judul)}">
-      <div class="r">${d.tokoh.map((t, i) => `<div><label>Tokoh ${i + 1}</label><input class="ar" dir="rtl" data-tn="${i}" value="${esc(t.nama)}"><select data-tg="${i}" style="margin-top:4px"><option value="L" ${t.g === 'L' ? 'selected' : ''}>👨 Laki-laki</option><option value="P" ${t.g === 'P' ? 'selected' : ''}>👩 Perempuan</option></select></div>`).join('')}</div></div>
-    <div class="c"><h2>Kalimat (${d.baris.length})</h2>
-      <div id="peBaris">${d.baris.map((b, i) => `<div style="border-top:1px solid var(--bd);padding:8px 0" data-i="${i}">
-        <div class="r" style="align-items:center"><select data-bs="${i}">${opsiTokoh(b.s)}</select>
-          <button class="o sm f0" data-up="${i}" aria-label="Naikkan" ${i ? '' : 'disabled'}>▲</button><button class="o sm f0" data-down="${i}" aria-label="Turunkan" ${i < d.baris.length - 1 ? '' : 'disabled'}>▼</button><button class="o sm f0" data-dl="${i}" aria-label="Dengarkan">🔊</button><button class="o sm f0" data-del="${i}" aria-label="Hapus">🗑</button></div>
-        <textarea class="ar" dir="rtl" data-bar="${i}" style="min-height:60px;margin-top:6px">${esc(b.ar)}</textarea>
-        <input data-btr="${i}" value="${esc(b.tr)}" placeholder="terjemahan" style="margin-top:4px"></div>`).join('')}</div>
-      <button class="o w100" id="peTambah" style="margin-top:8px">+ Tambah kalimat</button></div>
-    <button class="w100" id="peSimpan">💾 Simpan percakapan</button>
-    ${baru ? '' : '<button class="d w100" id="peHapus" style="margin-top:8px">Hapus percakapan</button>'}
-    <button class="o w100" id="peBatal" style="margin-top:8px">Batal</button>
-    <div class="mu" style="margin-top:6px">Naskah dari Claude bisa keliru. Periksa harakat dan terjemahannya sebelum menyimpan.</div>`);
-  $('#peJudul').oninput = e => d.judul = e.target.value;
-  $$('[data-tn]').forEach(el => el.oninput = () => d.tokoh[+el.dataset.tn].nama = el.value);
-  $$('[data-tg]').forEach(el => el.onchange = () => { d.tokoh[+el.dataset.tg].g = el.value; gambarPE(); });
-  $$('[data-bs]').forEach(el => el.onchange = () => d.baris[+el.dataset.bs].s = +el.value);
-  $$('[data-bar]').forEach(el => el.oninput = () => d.baris[+el.dataset.bar].ar = el.value);
-  $$('[data-btr]').forEach(el => el.oninput = () => d.baris[+el.dataset.btr].tr = el.value);
-  const tukar = (i, j) => { [d.baris[i], d.baris[j]] = [d.baris[j], d.baris[i]]; gambarPE(); };
-  $$('[data-up]').forEach(b => b.onclick = () => tukar(+b.dataset.up, +b.dataset.up - 1));
-  $$('[data-down]').forEach(b => b.onclick = () => tukar(+b.dataset.down, +b.dataset.down + 1));
-  $$('[data-del]').forEach(b => b.onclick = () => { d.baris.splice(+b.dataset.del, 1); gambarPE(); });
-  $$('[data-dl]').forEach(b => b.onclick = () => { const x = d.baris[+b.dataset.dl]; ucap(x.ar, false, d.tokoh[x.s].g); });
-  $('#peTambah').onclick = () => { const akhir = d.baris[d.baris.length - 1]; d.baris.push({ s: akhir ? 1 - akhir.s : 0, ar: '', tr: '' }); gambarPE(); const t = $$('[data-bar]').pop(); if (t) t.focus(); };
-  const kembali = () => { const id = PE.mid; PE = null; viewMateriDetail(id); };
-  $('#back').onclick = kembali; $('#peBatal').onclick = kembali;
-  $('#peSimpan').onclick = async () => {
-    const bersih = rapikanPerc({ id: d.id, judul: d.judul, tokoh: d.tokoh.map(t => ({ nama: t.nama, jenis: t.g })), baris: d.baris.map(b => ({ tokoh: b.s, ar: b.ar, arti: b.tr })) });
-    if (!bersih.baris.length) return toast('Isi minimal satu kalimat');
-    const m = MATERI.find(x => x.id === mid); if (!m) return toast('Materi tidak ditemukan');
-    const list = percMateri(m).filter(x => x.id !== bersih.id), lama = percMateri(m).findIndex(x => x.id === bersih.id);
-    list.splice(lama < 0 ? list.length : lama, 0, bersih);
-    try { await fb.db.collection('materi').doc(mid).update({ percakapan: list, tu: Date.now() }); m.percakapan = list; toast('Percakapan tersimpan'); PE = null; viewPercakapan(mid, bersih.id); }
-    catch (e) { toast(errTeks(e)); }
-  };
-  if ($('#peHapus')) $('#peHapus').onclick = async () => {
-    if (!confirm(`Hapus percakapan "${d.judul}"?`)) return;
-    const m = MATERI.find(x => x.id === mid);
-    try { await fb.db.collection('materi').doc(mid).update({ percakapan: percMateri(m).filter(x => x.id !== d.id), tu: Date.now() }); toast('Percakapan dihapus'); kembali(); }
-    catch (e) { toast(errTeks(e)); }
-  };
-}
-// Pemutar percakapan: kalimat muncul satu per satu dan dibacakan dengan suara tokohnya
-let PL = null;
-function stopSuara() { if (PL) { PL.main = false; PL.tunggu = false; PL.tok++; } try { speechSynthesis.cancel(); } catch (e) { } }
-function viewPercakapan(mid, did) {
-  live = null; stopSuara();
-  const m = MATERI.find(x => x.id === mid), d = percMateri(m).find(x => x.id === did);
-  if (!d) return m ? viewMateriDetail(mid) : viewMateri();
-  PL = { mid, d, i: 0, main: false, tok: 0, pelan: false, tunggu: false, peran: -1, tr: localStorage.getItem('arab-tr') !== '0' };
-  say(`<button class="o sm" id="back">‹ ${esc(m.judul)}</button>
-    <h2 style="margin-top:10px" dir="auto">🎬 ${esc(d.judul)}</h2>
-    <div class="tk">${d.tokoh.map(t => `<div><span class="av ${t.g}">${ikonTokoh(t)}</span><span class="ar">${esc(t.nama)}</span></div>`).join('')}</div>
-    <div class="dlg ${PL.tr ? '' : 'notr'}" id="dlg">${d.baris.map((b, i) => { const t = d.tokoh[b.s]; return `<div class="bl ${b.s ? 'b' : 'a'}" data-i="${i}"><span class="av ${t.g}">${ikonTokoh(t)}</span><div class="bb"><span class="nm ar">${esc(t.nama)}</span><span class="ar">${esc(b.ar)}</span>${b.tr ? `<span class="tr" dir="auto">${esc(b.tr)}</span>` : ''}<span class="gil">🎤 Giliran Anda: ucapkan kalimat ini, lalu ketuk Lanjut</span></div></div>`; }).join('')}</div>
-    <div class="ctl" id="ctl"></div>
-    <div class="mu" style="margin-top:8px">Ketuk satu kalimat untuk mendengarnya saja. Pilih 🎭 untuk berlatih memerankan salah satu tokoh.</div>${infoSuaraHtml()}`);
-  $('#back').onclick = () => { stopSuara(); viewMateriDetail(mid); };
-  $$('#dlg .bl').forEach(el => el.onclick = () => { plJeda(); PL.i = +el.dataset.i; plTandai(PL.i); const b = d.baris[PL.i]; ucap(b.ar, PL.pelan, d.tokoh[b.s].g); });
-  plCtl();
-}
-function plCtl() {
-  const d = PL.d;
-  $('#ctl').innerHTML = `<button class="o sm" id="cPrev" aria-label="Kalimat sebelumnya">⏮</button>
-    ${PL.tunggu ? '<button id="cLanjut" style="background:var(--ok);color:#fff">Lanjut ▶</button>' : `<button id="cPlay">${PL.main ? '⏸ Jeda' : PL.i > 0 && PL.i < d.baris.length ? '▶️ Lanjutkan' : '▶️ Putar'}</button>`}
-    <button class="o sm" id="cNext" aria-label="Kalimat berikutnya">⏭</button>
-    <button class="o sm ${PL.pelan ? 'on' : ''}" id="cPelan" aria-label="Pelan">🐢</button>
-    <button class="o sm" id="cTr">${PL.tr ? 'Arti: tampil' : 'Arti: sembunyi'}</button>
-    <select id="cPeran" aria-label="Peran" style="min-height:34px;padding:4px 8px;font-size:13px;width:auto;flex:1 1 140px"><option value="-1">🎭 Dengarkan saja</option>${d.tokoh.map((t, i) => `<option value="${i}" ${PL.peran === i ? 'selected' : ''}>🎭 Saya jadi ${esc(t.nama)}</option>`).join('')}</select>`;
-  if ($('#cPlay')) $('#cPlay').onclick = () => PL.main ? (plJeda(), plTandai(PL.i), plCtl()) : plMain();
-  if ($('#cLanjut')) $('#cLanjut').onclick = () => { PL.tunggu = false; PL.i++; plLangkah(PL.tok); };
-  $('#cPrev').onclick = () => plLompat(-1);
-  $('#cNext').onclick = () => plLompat(1);
-  $('#cPelan').onclick = () => { PL.pelan = !PL.pelan; plCtl(); };
-  $('#cTr').onclick = () => { PL.tr = !PL.tr; localStorage.setItem('arab-tr', PL.tr ? '1' : '0'); $('#dlg').classList.toggle('notr', !PL.tr); plCtl(); };
-  $('#cPeran').onchange = e => { PL.peran = +e.target.value; };
-}
-function plTandai(i) {
-  $$('#dlg .bl').forEach(el => { const k = +el.dataset.i; el.classList.toggle('now', k === i); el.classList.toggle('giliran', k === i && PL.tunggu); });
-  const el = document.querySelector(`#dlg .bl[data-i="${i}"]`);
-  if (el) {
-    if (el.classList.contains('hid')) { el.classList.remove('hid'); el.classList.add('muncul'); }
-    try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { el.scrollIntoView(); }
-  }
-}
-function plJeda() { stopSuara(); }
-function plMain() {
-  const n = PL.d.baris.length;
-  if (PL.i >= n) PL.i = 0;
-  // Diputar dari awal: kalimat muncul satu per satu seperti video
-  if (PL.i === 0) $$('#dlg .bl').forEach(el => { el.classList.add('hid'); el.classList.remove('muncul'); });
-  PL.tok++; PL.main = true;
-  plLangkah(PL.tok);
-}
-function plLangkah(tok) {
-  if (!PL || tok !== PL.tok || !PL.main) return;
-  const d = PL.d;
-  if (PL.i >= d.baris.length) {
-    PL.main = false; PL.tunggu = false;
-    $$('#dlg .bl').forEach(el => el.classList.remove('hid'));
-    plTandai(-1); plCtl(); toast('Percakapan selesai 🎉'); return;
-  }
-  const b = d.baris[PL.i];
-  PL.tunggu = PL.peran === b.s;
-  plTandai(PL.i); plCtl();
-  if (PL.tunggu) return;
-  ucap(b.ar, PL.pelan, d.tokoh[b.s].g, () => {
-    if (!PL || tok !== PL.tok || !PL.main) return;
-    PL.i++; setTimeout(() => plLangkah(tok), 450);
-  });
-}
-function plLompat(arah) {
-  const d = PL.d; plJeda();
-  PL.i = Math.max(0, Math.min(d.baris.length - 1, PL.i + arah));
-  plTandai(PL.i); plCtl();
-  const b = d.baris[PL.i]; ucap(b.ar, PL.pelan, d.tokoh[b.s].g);
+async function hapusVideo(mid, vid) {
+  const m = MATERI.find(x => x.id === mid), v = videoMateri(m).find(x => x.id === vid); if (!v) return;
+  if (!confirm(`Hapus video "${v.judul}" dari materi ini?\n(Video di YouTube tidak ikut terhapus.)`)) return;
+  const list = videoMateri(m).filter(x => x.id !== vid);
+  try { await fb.db.collection('materi').doc(mid).update({ video: list, tu: Date.now() }); m.video = list; toast('Video dihapus'); viewMateriDetail(mid); }
+  catch (e) { toast(errTeks(e)); }
 }
 
 // =================================================================

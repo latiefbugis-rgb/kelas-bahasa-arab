@@ -119,30 +119,13 @@ nav button.on{color:var(--p)}
 .step{display:flex;gap:10px;margin:8px 0}
 .step b{flex:0 0 26px;height:26px;border-radius:13px;background:var(--p);color:var(--pt);display:flex;align-items:center;justify-content:center;font-size:13px}
 button.o.on{background:var(--sel);border-color:var(--p)}
-/* percakapan */
-.tk{display:flex;justify-content:space-around;margin:6px 0 12px}
-.tk>div{display:flex;flex-direction:column;align-items:center;gap:2px}
-.tk .ar{font-size:20px}
-.av{flex:0 0 42px;width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;background:var(--card);border:2px solid var(--ac)}
-.av.P{border-color:var(--p)}
-.dlg{display:flex;flex-direction:column;gap:10px;padding-bottom:6px}
-.bl{display:flex;gap:8px;align-items:flex-end;max-width:94%;cursor:pointer}
-.bl.a{align-self:flex-end;flex-direction:row-reverse}
-.bl.b{align-self:flex-start}
-.bb{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:6px 12px 8px;min-width:0}
-.bl.a .bb{background:var(--sel);border-bottom-right-radius:4px}
-.bl.b .bb{border-bottom-left-radius:4px}
-.bb .nm{display:block;font-size:14px;color:var(--mu);text-align:right}
-.bb .ar{display:block;font-size:25px;line-height:1.8;text-align:right}
-.bb .tr{display:block;font-size:14px;color:var(--mu);text-align:left}
-.notr .bb .tr{display:none}
-.bb .gil{display:none;color:var(--ok);font-size:13px;font-weight:700;margin-top:4px}
-.bl.giliran .gil{display:block}
-.bl.now .bb{outline:3px solid var(--ac);outline-offset:1px}
-.bl.hid{display:none}
-.bl.muncul{animation:muncul .35s ease-out}
-@keyframes muncul{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
-.ctl{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:3;background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(0,0,0,.12);margin-top:12px}
+/* video materi */
+.vbox{margin-top:10px}.vbox+.vbox{border-top:1px solid var(--bd);padding-top:10px}
+.vid{position:relative;width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000}
+.vid.tegak{aspect-ratio:9/16;max-width:min(100%,360px);margin:0 auto}
+.vid iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.vidf{width:100%;max-height:70vh;border-radius:12px;background:#000}
+a.btn{display:block;text-align:center;text-decoration:none}
 </style>
 </head>
 <body>
