@@ -105,7 +105,8 @@ document.addEventListener('change', e => {
 if ('speechSynthesis' in window) { cariSuara(); speechSynthesis.onvoiceschanged = cariSuara; }
 // selesai: dipanggil sekali setelah suara selesai (atau setelah perkiraan waktunya bila suara gagal)
 function ucap(t, pelan, g, selesai) {
-  t = String(t || '').replace(/\s*\/\s*/g, '، ').trim();
+  // syaddah diletakkan sebelum harakat/tanwin agar dibaca benar (mis. جِدًّا = jiddan)
+  t = String(t || '').replace(/\s*\/\s*/g, '، ').replace(/([ً-ِْ])ّ/g, 'ّ$1').trim();
   let sudah = false, tm = null;
   const fin = () => { if (sudah) return; sudah = true; clearTimeout(tm); if (selesai) selesai(); };
   tm = setTimeout(fin, 2500 + t.length * (pelan ? 220 : 130));
