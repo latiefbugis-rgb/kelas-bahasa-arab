@@ -4,6 +4,15 @@ Salinan aplikasi **Kelas Bahasa Arab** (folder utama repo ini) yang dipakai untu
 
 Alamat aplikasi: `https://latiefbugis-rgb.github.io/kelas-bahasa-arab/at-takallum/`
 
+## Yang berbeda dari Kelas Bahasa Arab
+- **Materi dari PDF**: guru melampirkan PDF materi di aplikasi Claude (bisa juga foto). Claude memisahkannya **per bab**, dan setiap bab berisi:
+  1. **Materi** (teks Arab berharakat + terjemahan),
+  2. **Latihan pemahaman**: pilihan ganda, benar/salah, dan isian singkat, lengkap dengan kunci jawaban dan pembahasan,
+  3. **Kosakata** bab itu.
+  PDF yang tebal bisa dikirim bertahap: setelah memeriksa beberapa bab, ketuk **+ Tempel bab berikutnya** lalu kirim "lanjutkan" di Claude.
+- **Kamus per bab dan kamus lengkap**: di menu 🔤 Kamus pilih "Kamus lengkap (semua bab)" atau satu bab. Kamus yang sedang dipilih bisa diunduh sebagai file Word. Kata yang muncul di beberapa bab hanya disimpan sekali dan tercatat di semua bab itu.
+- **Latihan → 🧠 Pemahaman materi**: murid mengerjakan soal satu bab atau semua bab (diacak). Nilainya tersimpan dan terlihat oleh guru. Guru dapat mengubah, menambah, atau menghapus soal lewat 📖 Materi → buka bab → ✏️ Kelola soal.
+
 ## Terpisah dari Kelas Bahasa Arab
 - **Database sendiri**: memakai proyek Firebase baru, jadi murid, kelas, materi, dan kamusnya tidak tercampur.
 - **Simpanan offline sendiri** (service worker `takallum-…`) dan **pengaturan HP sendiri** (`takallum-…`).

@@ -1,5 +1,5 @@
 // Service worker: aplikasi bisa dipasang di HP dan tampilan tetap terbuka saat offline.
-const CACHE = 'takallum-v1';
+const CACHE = 'takallum-v2';
 const FILES = ['./', './index.html', './app.js', './config.js', './manifest.json', './icon-192.png', './icon-512.png', './amiri-400.woff2', './amiri-700.woff2'];
 const TETAP = ['amiri-400.woff2', 'amiri-700.woff2']; // jarang berubah: ambil dari simpanan dulu
 

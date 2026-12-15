@@ -1,5 +1,5 @@
-// Kelas At Takallum – materi dari foto (lewat Claude), kamus mufradat urut hijaiyyah,
-// latihan & hafalan, absensi, nilai, dan perkembangan belajar.
+// Kelas At Takallum – materi dari PDF/foto (lewat Claude) per bab, latihan pemahaman materi,
+// kamus mufradat per bab & lengkap (urut hijaiyyah), latihan & hafalan, absensi, nilai, dan perkembangan belajar.
 // Data disimpan di Firebase (Firestore). Aplikasi ini sendiri tidak memakai AI.
 'use strict';
 
@@ -179,30 +179,80 @@ function rapikanKata(r) {
   return w;
 }
 
-// Perintah untuk Claude: membaca foto materi lalu menjawab dalam format yang dipahami aplikasi
-const PROMPT_FOTO = `Saya guru bahasa Arab. Terlampir foto halaman materi pelajaran (bisa lebih dari satu foto; gabungkan sesuai urutan). Tolong:
-1. Tulis ulang seluruh isi materi di foto secara rapi dan lengkap, sesuai urutan aslinya.
-2. Kumpulkan semua kosakata (mufradat) bahasa Arab dari materi itu yang perlu dihafal murid.
+// Perintah untuk Claude: membaca PDF (atau foto) materi, memisahkannya per bab, lalu menjawab
+// dalam format yang dipahami aplikasi: materi, latihan pemahaman, dan kosakata untuk setiap bab
+const PROMPT_FOTO = `Saya guru bahasa Arab (kelas At Takallum). Terlampir file PDF materi pelajaran (bisa juga berupa foto halaman materi; gabungkan sesuai urutan). Pisahkan isinya per bab, lalu untuk SETIAP bab:
+1. Tulis ulang seluruh isi materi bab itu secara rapi dan lengkap, sesuai urutan aslinya.
+2. Buatkan latihan soal (8–15 soal) yang memperkuat pemahaman murid terhadap materi bab itu.
+3. Kumpulkan semua kosakata (mufradat) bahasa Arab dari bab itu yang perlu dihafal murid.
 
 Balas HANYA dengan satu blok kode JSON, tanpa penjelasan lain, berbentuk:
-{"judul":"","materi":"","kosakata":[{"kata":"","jenis":"isim|fiil|harf","lain":"","mashdar":"","amr":"","jarr":"","arti":""}]}
+{"bab":[{"nomor":1,"judul":"","materi":"","latihan":[{"tipe":"pg|bs|isian","soal":"","pilihan":[],"jawaban":"","pembahasan":""}],"kosakata":[{"kata":"","jenis":"isim|fiil|harf","lain":"","mashdar":"","amr":"","jarr":"","arti":""}]}],"lanjut":false}
 
-Aturan "judul": judul singkat materi, sesuai judul di foto bila ada.
+Jika PDF terlalu panjang sehingga jawabanmu tidak muat, kerjakan beberapa bab pertama saja secara lengkap dan isi "lanjut": true. Saya akan meminta bab berikutnya dengan pesan "lanjutkan"; balas lagi dengan format JSON yang sama, berisi bab-bab berikutnya saja.
+
+Aturan "nomor" dan "judul": nomor dan judul bab sesuai PDF. Jika materi tidak dibagi per bab, anggap seluruhnya satu bab.
 
 Aturan "materi":
-- Teks Arab ditulis persis seperti di foto dan WAJIB berharakat lengkap (jika di foto tidak berharakat, beri harakat yang benar).
+- Teks Arab ditulis persis seperti di sumber dan WAJIB berharakat lengkap (jika di sumber tidak berharakat, beri harakat yang benar).
 - Tepat di bawah setiap kalimat atau baris Arab, tulis terjemahan bahasa Indonesianya pada baris tersendiri yang diawali "> ".
 - Gunakan "# " di awal baris untuk judul bagian, "- " untuk butir daftar, dan baris kosong di antara paragraf. Di dalam JSON, baris baru ditulis sebagai \\n.
-- Penjelasan berbahasa Indonesia di foto ditulis apa adanya. Jangan menambahkan isi yang tidak ada di foto, kecuali terjemahan.
+- Penjelasan berbahasa Indonesia di sumber ditulis apa adanya. Jangan menambahkan isi yang tidak ada di sumber, kecuali terjemahan.
+
+Aturan "latihan":
+- Soal menguji PEMAHAMAN isi bab: makna kalimat dan teks/percakapan, kaidah (qawa'id) yang diajarkan, pemakaian kata dalam kalimat, dan menyusun atau melengkapi kalimat. Jangan hanya menanyakan arti satu kata.
+- Campurkan tiga tipe soal:
+  - "pg" = pilihan ganda: "pilihan" berisi tepat 4 pilihan, dan "jawaban" ditulis SAMA PERSIS dengan salah satu pilihan.
+  - "bs" = pernyataan benar/salah: "jawaban" = "Benar" atau "Salah"; "pilihan" = [].
+  - "isian" = jawaban singkat (melengkapi kalimat, menerjemahkan, menjawab pertanyaan pendek): "jawaban" = jawaban yang benar; "pilihan" = [].
+- Semua teks Arab di soal, pilihan, dan jawaban WAJIB berharakat lengkap.
+- "pembahasan" = penjelasan singkat bahasa Indonesia mengapa jawaban itu benar.
+- Jika di PDF sudah ada latihan (tamrin), masukkan juga soal-soal itu beserta jawabannya.
 
 Aturan "kosakata":
-- Masukkan setiap isim, fi'il, dan harf penting dari materi; jangan memasukkan kata yang sama dua kali, dan jangan memasukkan nama orang atau tempat.
+- Masukkan setiap isim, fi'il, dan harf penting dari bab itu; jangan memasukkan kata yang sama dua kali dalam satu bab, dan jangan memasukkan nama orang atau tempat.
 - Semua teks Arab WAJIB berharakat lengkap pada setiap huruf (termasuk harakat akhir/tanwin untuk isim, misalnya كِتَابٌ).
 - Jika isim: "kata" = bentuk mufrad (tunggal); "lain" = bentuk jamaknya (jika lebih dari satu pisahkan dengan " / "; jika memang tidak punya jamak, kosongkan). Jika di materi muncul bentuk jamak, tetap isi "kata" dengan mufradnya. "mashdar", "amr" dan "jarr" kosong.
 - Jika fi'il: "kata" = fi'il madhi (walaupun di materi muncul dalam bentuk lain), "lain" = fi'il mudhari', "mashdar" = mashdarnya (jika lebih dari satu pisahkan " / "), "amr" = fi'il amr untuk mukhathab tunggal, misalnya اُكْتُبْ (kosongkan jika tidak memiliki bentuk amr).
 - Huruf jarr: isi "jarr" HANYA jika di materi fi'il itu dipakai bersama huruf jarr yang mengubah artinya (misalnya رَغِبَ فِيْ); isi dengan huruf jarr itu saja, berharakat, dan "arti" = arti fi'il bersama huruf jarr tersebut. Selain itu kosongkan.
 - Jika harf: "kata" = huruf itu berharakat, kolom lain kosong kecuali "arti".
 - "arti" = arti bahasa Indonesia yang ringkas sesuai pemakaiannya di materi (boleh beberapa arti dipisah koma).`;
+
+// ---------- soal latihan pemahaman (disimpan di materi.soal) ----------
+// { id, tipe: 'pg' | 'bs' | 'isian', tanya, opsi: [...] (khusus pg), jawab, bahas }
+const TIPE_SOAL = { pg: 'Pilihan ganda', bs: 'Benar / salah', isian: 'Isian singkat' };
+const idSoal = () => 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const soalMateri = m => m && Array.isArray(m.soal) ? m.soal : [];
+const samaJawab = (a, b) => { const f = x => norm(x).toLowerCase().replace(/[.,!?؟،؛:;"'()]/g, ''); return !!f(a) && f(a) === f(b); };
+// Bentuk soal dari jawaban Claude atau dari formulir; null bila soalnya tidak lengkap
+function rapikanSoal(r) {
+  r = r || {};
+  const t = String(r.tipe || '').toLowerCase();
+  const tanya = String(r.soal ?? r.tanya ?? '').trim(), bahas = String(r.pembahasan ?? r.bahas ?? '').trim();
+  let jawab = String(r.jawaban ?? r.jawab ?? '').trim();
+  let opsi = (Array.isArray(r.pilihan) ? r.pilihan : Array.isArray(r.opsi) ? r.opsi : []).map(x => String(x ?? '').trim()).filter(Boolean);
+  opsi = opsi.filter((x, i) => opsi.indexOf(x) === i);
+  if (!tanya) return null;
+  let tipe = t.startsWith('b') || t.includes('salah') ? 'bs' : t.startsWith('pg') || t.includes('pilih') || (!t.startsWith('isi') && opsi.length >= 2) ? 'pg' : 'isian';
+  if (tipe === 'pg' && opsi.length < 2) tipe = 'isian';
+  if (tipe === 'bs') {
+    if (/^(salah|false|s$|tidak|خ)/i.test(jawab)) jawab = 'Salah';
+    else if (/^(benar|true|b$|ya|ص)/i.test(jawab)) jawab = 'Benar';
+    else return null;
+  } else if (tipe === 'pg') {
+    let cocok = opsi.find(o => o === jawab) || opsi.find(o => samaJawab(o, jawab));
+    const huruf = jawab.match(/^([A-Da-d])[.)]?$/);
+    if (!cocok && huruf) cocok = opsi['abcd'.indexOf(huruf[1].toLowerCase())];
+    if (!cocok) return null;
+    jawab = cocok;
+  } else if (!jawab) return null;
+  return { id: r.id || idSoal(), tipe, tanya, opsi: tipe === 'pg' ? opsi : [], jawab, bahas };
+}
+const teksSoal = t => esc(t).replace(/\n/g, '<br>');
+function ringkasSoalHtml(s, i) {
+  return `<span class="tag">${i + 1}. ${TIPE_SOAL[s.tipe]}</span><div dir="auto" class="${banyakArab(s.tanya) ? 'ar' : ''}" style="${banyakArab(s.tanya) ? 'font-size:21px' : ''}">${teksSoal(s.tanya)}</div><div class="mu">Jawaban: <span dir="auto">${esc(s.jawab)}</span></div>`;
+}
+const labelBab = m => (m.urut != null ? `Bab ${m.urut} · ` : '') + (m.judul || 'Tanpa judul');
 
 // Isi materi: "# judul", "- butir", "> terjemahan", **tebal**, baris kosong = paragraf baru
 function renderIsi(t) {
@@ -513,15 +563,15 @@ function viewMateri() {
   // Guru: beri tahu bila ada materi yang tidak tampil karena pilihan kelas, atau materi tanpa kelas
   const tersembunyi = ROLE === 'guru' && AKTIF ? MATERI.length - list.length : 0;
   const tanpaKelas = ROLE === 'guru' ? MATERI.filter(m => !(m.kelas || []).some(k => kelasById(k))).length : 0;
-  say(`${pengingatBayarHtml()}${ROLE === 'guru' ? `<button class="w100" id="mFoto">📷 Tambah materi dari foto</button>
+  say(`${pengingatBayarHtml()}${ROLE === 'guru' ? `<button class="w100" id="mFoto">📄 Tambah materi dari PDF / foto</button>
       <button class="o w100" id="mBaru" style="margin:8px 0 12px">✍️ Tulis materi sendiri</button>
       ${tersembunyi ? `<div class="c" style="border-color:var(--wn)"><div class="mu">Menampilkan materi <b>${esc(namaKelas(AKTIF))}</b> saja. ${tersembunyi} materi lain ada di kelas lain${tanpaKelas ? ' atau belum punya kelas' : ''}.</div><button class="o sm" id="mSemua" style="margin-top:6px">Tampilkan semua kelas</button></div>` : ''}
       ${!tersembunyi && tanpaKelas && KELAS.length ? `<div class="c" style="border-color:var(--wn)"><div class="mu">⚠️ ${tanpaKelas} materi belum punya kelas, sehingga <b>belum terlihat oleh murid</b>. Buka materinya → ✏️ Ubah → pilih kelas.</div></div>` : ''}` : ''}
     ${ROLE === 'guru' && list.length > 1 ? '<div class="mu" style="margin:0 2px 6px">Geser <b>⠿</b> ke atas/bawah untuk mengubah urutan materi.</div>' : ''}
     <div class="c" id="mList">${list.map(m => {
       const n = kataMateri(m.id).length;
-      return `<div class="row" data-id="${m.id}"><div class="g"><b dir="auto">${esc(m.judul || 'Tanpa judul')}</b><div class="mu">${n} kosakata${m.urut != null ? ` · Pelajaran ${esc(m.urut)}` : ''}${ROLE === 'guru' && (semuaK || !(m.kelas || []).some(k => kelasById(k))) ? ' · ' + esc((m.kelas || []).map(namaKelas).filter(Boolean).join(', ') || '⚠️ belum ada kelas') : ''}</div></div>${ROLE === 'guru' && list.length > 1 ? '<span class="geser" title="Geser untuk mengubah urutan" aria-label="Geser untuk mengubah urutan">⠿</span>' : '<span class="mu">›</span>'}</div>`;
-    }).join('') || `<div class="empty">${ROLE === 'guru' ? 'Belum ada materi. Ketuk <b>📷 Tambah materi dari foto</b>.' : 'Guru belum menambahkan materi.'}</div>`}</div>`);
+      return `<div class="row" data-id="${m.id}"><div class="g"><b dir="auto">${esc(m.judul || 'Tanpa judul')}</b><div class="mu">${m.urut != null ? `Bab ${esc(m.urut)} · ` : ''}${n} kosakata${soalMateri(m).length ? ` · ${soalMateri(m).length} soal` : ''}${ROLE === 'guru' && (semuaK || !(m.kelas || []).some(k => kelasById(k))) ? ' · ' + esc((m.kelas || []).map(namaKelas).filter(Boolean).join(', ') || '⚠️ belum ada kelas') : ''}</div></div>${ROLE === 'guru' && list.length > 1 ? '<span class="geser" title="Geser untuk mengubah urutan" aria-label="Geser untuk mengubah urutan">⠿</span>' : '<span class="mu">›</span>'}</div>`;
+    }).join('') || `<div class="empty">${ROLE === 'guru' ? 'Belum ada materi. Ketuk <b>📄 Tambah materi dari PDF / foto</b>.' : 'Guru belum menambahkan materi.'}</div>`}</div>`);
   $$('#app .row[data-id]').forEach(r => r.onclick = e => { if (!e.target.closest('.geser')) viewMateriDetail(r.dataset.id); });
   if (ROLE === 'guru') pasangGeser($('#mList'), simpanUrutMateri);
   if (ROLE === 'guru') { $('#mFoto').onclick = () => viewImpor(); $('#mBaru').onclick = () => editMateri(null); if ($('#mSemua')) $('#mSemua').onclick = () => pilihKelas(''); }
@@ -581,20 +631,26 @@ function viewMateriDetail(id) {
   const m = MATERI.find(x => x.id === id);
   // Materi baru mungkin belum sampai dari database: tunggu sebentar
   if (!m) { say('<button class="o sm" id="back">‹ Daftar materi</button><div class="empty">Memuat materi…</div>'); $('#back').onclick = () => { live = viewMateri; viewMateri(); }; return; }
-  const kata = kataMateri(id);
+  const kata = kataMateri(id), soal = soalMateri(m);
   say(`<button class="o sm" id="back">‹ Daftar materi</button>
-    <h2 dir="auto" style="margin-top:10px">${esc(m.judul || 'Tanpa judul')}</h2>
-    ${ROLE === 'guru' ? `<div class="r" style="margin-bottom:10px"><button class="o sm" id="mEdit">✏️ Ubah</button><button class="o sm" id="mTambah">📷 Tambah dari foto</button></div>` : ''}
+    ${m.urut != null ? `<div class="mu" style="margin-top:10px">Bab ${esc(m.urut)}</div>` : ''}
+    <h2 dir="auto" style="margin-top:${m.urut != null ? 0 : 10}px">${esc(m.judul || 'Tanpa judul')}</h2>
+    ${ROLE === 'guru' ? `<div class="r" style="margin-bottom:10px"><button class="o sm" id="mEdit">✏️ Ubah</button><button class="o sm" id="mTambah">📄 Tambah dari PDF / foto</button></div>` : ''}
     <div class="mu" style="margin-bottom:4px">🔊 Ketuk teks Arab untuk mendengar pengucapannya.</div>
     <div class="c isi">${renderIsi(m.isi)}</div>${infoSuaraHtml()}
     ${videoMateri(m).length || ROLE === 'guru' ? `<div class="c"><h2>🎬 Video (${videoMateri(m).length})</h2>
       <div id="mVid">${videoMateri(m).map(videoHtml).join('') || '<div class="mu">Belum ada video untuk materi ini.</div>'}</div>
       ${ROLE === 'guru' ? '<div id="mVidForm"></div><button class="o w100" id="mVidBaru" style="margin-top:8px">+ Tambah video (link YouTube)</button>' : ''}</div>` : ''}
-    <div class="c"><h2>Kosakata materi ini (${kata.length})</h2>
+    ${soal.length || ROLE === 'guru' ? `<div class="c"><h2>🧠 Latihan pemahaman (${soal.length} soal)</h2>
+      ${soal.length ? '<button class="w100" id="mPaham">Mulai latihan pemahaman</button>' : '<div class="mu">Belum ada soal. Soal dibuat otomatis saat materi ditambahkan dari PDF, atau tambahkan sendiri.</div>'}
+      ${ROLE === 'guru' ? '<button class="o w100" id="mSoal" style="margin-top:8px">✏️ Kelola soal</button>' : ''}</div>` : ''}
+    <div class="c"><h2>📚 Kamus bab ini (${kata.length})</h2>
       ${kata.length >= 4 ? `<button class="w100" id="mLat" style="margin-bottom:8px">✏️ Latihan kosakata materi ini</button>` : ''}
       <div id="mKata">${daftarKataHtml(kata, ROLE === 'murid' ? ME.sid : null)}</div></div>`);
   $('#back').onclick = () => { live = viewMateri; viewMateri(); };
   pasangKlikKata('#mKata');
+  if ($('#mPaham')) $('#mPaham').onclick = () => mulaiPaham('m:' + id, true);
+  if ($('#mSoal')) $('#mSoal').onclick = () => viewKelolaSoal(id);
   if ($('#mLat')) $('#mLat').onclick = () => { if (ROLE === 'murid') { curTab = 'latihan'; $$('#navIn button').forEach(b => b.classList.toggle('on', b.dataset.t === 'latihan')); } viewLatihanAwal({ sumber: 'm:' + id }); };
   if (ROLE === 'guru') {
     $('#mEdit').onclick = () => editMateri(m); $('#mTambah').onclick = () => viewImpor(id);
@@ -608,7 +664,7 @@ function editMateri(m) {
   say(`<h2>${m ? 'Ubah materi' : 'Materi baru'}</h2>
     <label>Judul</label><input id="eJudul" dir="auto" value="${esc(m ? m.judul : '')}">
     <label>Untuk kelas</label><div class="chips" id="eKelas">${urutKelas().map(k => `<button type="button" data-k="${k.id}" class="${(m ? m.kelas || [] : AKTIF ? [AKTIF] : KELAS.map(x => x.id)).includes(k.id) ? 'on' : ''}">${esc(k.nama)}</button>`).join('')}</div>
-    <label>Nomor pelajaran (untuk urutan, boleh kosong)</label><input id="eUrut" type="number" inputmode="numeric" value="${esc(m && m.urut != null ? m.urut : '')}">
+    <label>Nomor bab (untuk urutan, boleh kosong)</label><input id="eUrut" type="number" inputmode="numeric" value="${esc(m && m.urut != null ? m.urut : '')}">
     <label>Isi materi</label><textarea id="eIsi" dir="auto" style="min-height:260px">${esc(m ? m.isi : '')}</textarea>
     <div class="mu">Tanda: <b># </b>judul bagian · <b>- </b>butir daftar · <b>&gt; </b>terjemahan · <b>**tebal**</b></div>
     <button class="o w100" id="ePrev" style="margin-top:8px">👁️ Lihat tampilan</button>
@@ -637,92 +693,227 @@ function editMateri(m) {
   };
 }
 
-// ---------- materi dari foto (lewat Claude) ----------
+// ---------- materi dari PDF / foto (lewat Claude) ----------
+// IMPOR = { bab: [{ nomor, judul, isi, soal: [...], kata: [...], tujuan, pakai, tersimpan }], lanjut, mid, simpan: Set }
 let IMPOR = null;
-function viewImpor(midTujuan) {
+// Jawaban Claude → daftar bab. Format lama (satu materi tanpa "bab") tetap terbaca.
+function babDariJawaban(j) {
+  const daftar = Array.isArray(j.bab) ? j.bab : [j], out = [];
+  for (const b of daftar) {
+    if (!b || typeof b !== 'object') continue;
+    const seen = new Set(), kata = [];
+    for (const r of Array.isArray(b.kosakata) ? b.kosakata : []) {
+      const w = rapikanKata(r); if (!w.kata || seen.has(w.id)) continue; seen.add(w.id);
+      w.ada = cariSama(w, KATA) || null; w.pilih = !w.ada; kata.push(w);
+    }
+    const soal = (Array.isArray(b.latihan) ? b.latihan : Array.isArray(b.soal) ? b.soal : []).map(rapikanSoal).filter(Boolean).map(x => Object.assign(x, { pilih: true }));
+    const isi = String(b.materi ?? b.isi ?? '').trim(), judul = String(b.judul || '').trim(), n = parseInt(b.nomor, 10);
+    if (!isi && !kata.length && !soal.length) continue;
+    out.push({ nomor: n > 0 ? n : null, judul, isi, soal, kata, tujuan: '', pakai: true });
+  }
+  return out;
+}
+function viewImpor(midTujuan, lanjutan) {
   live = null;
+  lanjutan = !!(lanjutan && IMPOR);
   say(`<button class="o sm" id="back">‹ Kembali</button>
-    <h2 style="margin-top:10px">📷 Materi dari foto</h2>
-    <div class="c">
+    <h2 style="margin-top:10px">${lanjutan ? '📄 Tempel bab berikutnya' : '📄 Materi dari PDF / foto'}</h2>
+    ${lanjutan ? `<div class="c"><div class="mu">Sudah terbaca <b>${IMPOR.bab.length} bab</b>. Di Claude (percakapan yang sama), kirim pesan <b>lanjutkan</b>, lalu salin seluruh jawabannya dan tempel di bawah.</div>
+      <button class="sm" id="iSalinL" style="margin-top:6px">📋 Salin "lanjutkan"</button></div>` : `<div class="c">
       <div class="step"><b>1</b><div class="g">Salin perintah untuk Claude.<br><button class="sm" id="iSalin" style="margin-top:6px">📋 Salin perintah</button></div></div>
-      <div class="step"><b>2</b><div class="g">Buka aplikasi Claude, <b>tempel</b> perintah itu, <b>lampirkan foto</b> halaman materi (boleh beberapa foto), lalu kirim.<br><a class="btn o sm" href="https://claude.ai/new" target="_blank" rel="noopener" style="margin-top:6px">Buka Claude ↗</a></div></div>
-      <div class="step"><b>3</b><div class="g">Setelah Claude selesai menjawab, salin <b>seluruh</b> jawabannya (tombol salin di bawah jawaban), lalu tempel di sini.</div></div>
+      <div class="step"><b>2</b><div class="g">Buka aplikasi Claude, <b>tempel</b> perintah itu, <b>lampirkan file PDF</b> materi (ketuk ＋ / 📎; boleh juga foto halaman materi), lalu kirim.<br><a class="btn o sm" href="https://claude.ai/new" target="_blank" rel="noopener" style="margin-top:6px">Buka Claude ↗</a></div></div>
+      <div class="step"><b>3</b><div class="g">Claude memisahkan materi per bab, lengkap dengan <b>latihan soal</b> dan <b>kosakata</b> tiap bab. Setelah selesai menjawab, salin <b>seluruh</b> jawabannya (tombol salin di bawah jawaban), lalu tempel di sini.</div></div>
+      <div class="mu">PDF tebal? Claude akan mengerjakan beberapa bab dulu. Setelah memeriksa, ketuk <b>+ Tempel bab berikutnya</b> untuk menambah bab lainnya.</div></div>`}
+    <div class="c">
       <textarea id="iTeks" placeholder="Tempel jawaban Claude di sini…" style="min-height:140px"></textarea>
       <div id="iMsg" style="color:var(--rd);font-size:13px;margin-top:6px"></div>
       <button class="w100" id="iCek" style="margin-top:8px">Periksa hasil</button>
     </div>
-    <details><summary>Lihat isi perintah</summary><pre style="white-space:pre-wrap;font-size:12px" class="mu">${esc(PROMPT_FOTO)}</pre></details>`);
-  $('#back').onclick = () => midTujuan ? viewMateriDetail(midTujuan) : viewMateri();
-  $('#iSalin').onclick = async () => toast(await salin(PROMPT_FOTO) ? 'Perintah tersalin. Tempel di Claude.' : 'Gagal menyalin. Buka "Lihat isi perintah" lalu salin manual.');
+    ${lanjutan ? '' : `<details><summary>Lihat isi perintah</summary><pre style="white-space:pre-wrap;font-size:12px" class="mu">${esc(PROMPT_FOTO)}</pre></details>`}`);
+  $('#back').onclick = () => lanjutan ? viewImporCek() : midTujuan ? viewMateriDetail(midTujuan) : viewMateri();
+  if ($('#iSalin')) $('#iSalin').onclick = async () => toast(await salin(PROMPT_FOTO) ? 'Perintah tersalin. Tempel di Claude.' : 'Gagal menyalin. Buka "Lihat isi perintah" lalu salin manual.');
+  if ($('#iSalinL')) $('#iSalinL').onclick = async () => toast(await salin('lanjutkan') ? 'Tersalin. Tempel di Claude.' : 'Gagal menyalin.');
   $('#iCek').onclick = () => {
     const t = $('#iTeks').value; let j;
     try { const a = t.indexOf('{'), b = t.lastIndexOf('}'); j = JSON.parse(t.slice(a, b + 1)); }
-    catch (e) { $('#iMsg').textContent = 'Jawaban tidak terbaca. Pastikan menyalin seluruh jawaban Claude (termasuk tanda { di awal dan } di akhir).'; return; }
-    const seen = new Set(), kata = [];
-    for (const r of Array.isArray(j.kosakata) ? j.kosakata : []) {
-      const w = rapikanKata(r); if (!w.kata || seen.has(w.id)) continue; seen.add(w.id);
-      w.ada = cariSama(w, KATA) || null; w.pilih = !w.ada; kata.push(w);
+    catch (e) { $('#iMsg').innerHTML = 'Jawaban tidak terbaca. Pastikan menyalin <b>seluruh</b> jawaban Claude (termasuk tanda { di awal dan } di akhir). Bila jawaban Claude terpotong karena PDF terlalu panjang, minta Claude: <i>"kerjakan 2 bab pertama saja dulu"</i>.'; return; }
+    const bab = babDariJawaban(j);
+    if (!bab.length) { $('#iMsg').textContent = 'Tidak ada materi, soal, atau kosakata yang terbaca dari jawaban ini.'; return; }
+    if (lanjutan) { IMPOR.bab.push(...bab); IMPOR.lanjut = j.lanjut === true; }
+    else {
+      IMPOR = { bab, lanjut: j.lanjut === true, mid: midTujuan || '', simpan: new Set() };
+      if (midTujuan && bab.length === 1) bab[0].tujuan = midTujuan;
     }
-    IMPOR = { judul: String(j.judul || '').trim(), isi: String(j.materi || '').trim(), kata, mid: midTujuan || '' };
     viewImporCek();
   };
 }
+// Gambar ulang halaman periksa tanpa menutup bagian yang sedang dibuka
+function gambarUlangImpor() {
+  const buka = $$('#app details').map(d => d.open), y = window.scrollY;
+  viewImporCek();
+  $$('#app details').forEach((d, i) => { if (buka[i]) d.open = true; });
+  window.scrollTo(0, y);
+}
 function viewImporCek() {
-  const I = IMPOR, baru = I.kata.filter(w => !w.ada).length;
+  live = null;
+  const I = IMPOR, sebelum = new Set();
+  const kelasTeks = esc(AKTIF ? namaKelas(AKTIF) : KELAS.map(k => k.nama).join(', '));
+  const babHtml = I.bab.map((b, bi) => {
+    if (b.tersimpan) return `<div class="c"><b dir="auto">${b.nomor ? 'Bab ' + b.nomor + ': ' : ''}${esc(b.judul || 'Tanpa judul')}</b> <span class="tag ok">✓ tersimpan</span></div>`;
+    // Kata yang juga muncul di bab sebelumnya (dalam impor ini) cukup disimpan sekali
+    b.kata.forEach(w => { w.sebelum = !w.ada && (sebelum.has(w.id) || I.simpan.has(w.id)); });
+    if (b.pakai) b.kata.forEach(w => { if (!w.ada && w.pilih) sebelum.add(w.id); });
+    const baru = b.kata.filter(w => !w.ada && !w.sebelum).length;
+    return `<div class="c">
+      <div class="ck" style="border:0;padding-top:0"><input type="checkbox" class="bPakai" data-b="${bi}" ${b.pakai ? 'checked' : ''} aria-label="Simpan bab ini"><div class="g"><b dir="auto">${b.nomor ? 'Bab ' + b.nomor + ': ' : ''}${esc(b.judul || 'Tanpa judul')}</b><div class="mu">${b.soal.length} soal · ${b.kata.length} kosakata (${baru} baru)</div></div></div>
+      <div class="bIsi" data-b="${bi}" style="${b.pakai ? '' : 'display:none'}">
+        <label>Simpan ke</label><select class="bTuju" data-b="${bi}"><option value="">Bab baru</option>${materiTampil().map(m => `<option value="${m.id}" ${m.id === b.tujuan ? 'selected' : ''}>Tambahkan ke: ${esc(labelBab(m))}</option>`).join('')}</select>
+        <div class="bBaru" data-b="${bi}" style="${b.tujuan ? 'display:none' : ''}"><div class="r">
+          <div class="f0" style="width:28%"><label>Bab ke-</label><input class="bNo" data-b="${bi}" type="number" inputmode="numeric" value="${esc(b.nomor ?? '')}"></div>
+          <div><label>Judul</label><input class="bJudul" data-b="${bi}" dir="auto" value="${esc(b.judul)}"></div></div></div>
+        <details style="margin-top:10px"><summary>📖 Materi</summary>
+          <textarea class="bTeks" data-b="${bi}" dir="auto" style="min-height:160px;margin-top:6px">${esc(b.isi)}</textarea>
+          <div class="prev isi bPrev" data-b="${bi}" style="margin-top:6px">${renderIsi(b.isi)}</div></details>
+        <details style="margin-top:6px"><summary>🧠 Latihan (${b.soal.length} soal)</summary>
+          <div class="mu" style="margin:6px 0">Ketuk soal untuk memeriksa atau mengubah. Hilangkan centang untuk tidak memakainya.</div>
+          ${b.soal.map((x, si) => `<div class="ck"><input type="checkbox" class="sPilih" data-b="${bi}" data-s="${si}" ${x.pilih ? 'checked' : ''} aria-label="pilih soal"><div class="g sUbah" data-b="${bi}" data-s="${si}">${ringkasSoalHtml(x, si)}</div></div>`).join('') || '<div class="empty">Tidak ada soal.</div>'}
+          <button class="o sm sBaru" data-b="${bi}" style="margin-top:6px">+ Tambah soal</button></details>
+        <details style="margin-top:6px"><summary>📚 Kosakata (${b.kata.length})</summary>
+          <div class="mu" style="margin:6px 0">Kata yang sudah ada di kamus tidak dimasukkan lagi, hanya ditautkan ke bab ini. Ketuk kata untuk memeriksa atau mengubah.</div>
+          ${b.kata.map((w, i) => `<div class="ck"><input type="checkbox" class="kPilih" data-b="${bi}" data-i="${i}" ${w.pilih || w.ada ? 'checked' : ''} ${w.ada ? 'disabled' : ''} aria-label="pilih"><div class="g kUbah" data-b="${bi}" data-i="${i}"><span class="ar">${esc(tampilKata(w))}</span> <span class="tag ${w.jenis}">${JENIS[w.jenis]}</span>${w.ada ? ' <span class="tag">sudah ada</span>' : w.sebelum ? ' <span class="tag">ada di bab sebelumnya</span>' : ''}<div class="mu">${esc(w.arti)}${w.lain ? ` · ${lainLabel(w)}: <span class="ar" style="font-size:18px">${esc(w.lain)}</span>` : ''}</div></div></div>`).join('') || '<div class="empty">Tidak ada kosakata.</div>'}</details>
+      </div></div>`;
+  }).join('');
+  const sisa = I.bab.filter(b => !b.tersimpan).length;
   say(`<button class="o sm" id="back">‹ Kembali</button>
     <h2 style="margin-top:10px">Periksa sebelum disimpan</h2>
-    <div class="c">
-      <label>Simpan ke</label><select id="pTuju"><option value="">Materi baru</option>${materiTampil().map(m => `<option value="${m.id}" ${m.id === I.mid ? 'selected' : ''}>Tambahkan ke: ${esc(m.judul)}</option>`).join('')}</select>
-      <div id="pJudulBox"><label>Judul materi</label><input id="pJudul" dir="auto" value="${esc(I.judul)}">
-        <div class="mu" style="margin-top:4px">Untuk kelas: <b>${esc(AKTIF ? namaKelas(AKTIF) : KELAS.map(k => k.nama).join(', '))}</b> (bisa diubah lewat ✏️ Ubah setelah disimpan)</div></div>
-      <label>Isi materi <span class="mu">(bisa diubah)</span></label>
-      <textarea id="pIsi" dir="auto" style="min-height:160px">${esc(I.isi)}</textarea>
-      <details style="margin-top:6px"><summary>👁️ Lihat tampilan materi</summary><div class="prev isi" id="pPrev">${renderIsi(I.isi)}</div></details>
-    </div>
-    <div class="c"><h2>Kosakata (${I.kata.length})</h2>
-      <div class="mu">${baru} kata baru${I.kata.length - baru ? `, ${I.kata.length - baru} sudah ada di kamus (tidak dimasukkan lagi, hanya ditautkan ke materi ini)` : ''}. Ketuk kata untuk memeriksa atau mengubah. Hilangkan centang untuk tidak memasukkannya.</div>
-      <div id="pKata">${I.kata.map((w, i) => `<div class="ck"><input type="checkbox" data-i="${i}" ${w.pilih ? 'checked' : ''} ${w.ada ? 'disabled' : ''} aria-label="pilih"><div class="g" data-i="${i}"><span class="ar">${esc(tampilKata(w))}</span> <span class="tag ${w.jenis}">${JENIS[w.jenis]}</span>${w.ada ? ' <span class="tag">sudah ada</span>' : ''}<div class="mu">${esc(w.arti)}${w.lain ? ` · ${lainLabel(w)}: <span class="ar" style="font-size:18px">${esc(w.lain)}</span>` : ''}</div></div></div>`).join('') || '<div class="empty">Tidak ada kosakata.</div>'}</div>
-    </div>
-    <button class="w100" id="pSimpan">💾 Simpan materi & kosakata</button>
-    <div class="mu" style="margin-top:6px">Hasil dari Claude bisa keliru. Periksa harakat dan artinya sebelum menyimpan.</div>`);
-  const tuju = () => { $('#pJudulBox').style.display = $('#pTuju').value ? 'none' : ''; };
-  $('#pTuju').onchange = tuju; tuju();
-  $('#pIsi').oninput = e => { I.isi = e.target.value; $('#pPrev').innerHTML = renderIsi(I.isi); };
-  $('#pJudul').oninput = e => I.judul = e.target.value;
-  $$('#pKata input[type=checkbox]').forEach(c => c.onchange = () => I.kata[c.dataset.i].pilih = c.checked);
-  $$('#pKata .g').forEach(g => g.onclick = () => {
-    const i = +g.dataset.i, w = I.kata[i];
-    if (w.ada) return toast('Kata ini sudah ada di kamus. Ubah lewat menu Kamus.');
-    formKata(w, nw => { nw.ada = cariSama(nw, KATA) || null; nw.pilih = !nw.ada; I.kata[i] = nw; tutupSheet(); viewImporCek(); }, () => { I.kata.splice(i, 1); tutupSheet(); viewImporCek(); });
+    <div class="mu" style="margin-bottom:8px">${I.bab.length} bab terbaca. Bab baru untuk kelas: <b>${kelasTeks}</b> (bisa diubah lewat ✏️ Ubah setelah disimpan). Hilangkan centang di samping judul untuk tidak menyimpan bab itu.</div>
+    ${I.lanjut ? '<div class="c" style="border-color:var(--wn)"><div class="mu">⏳ Claude menandai masih ada <b>bab berikutnya</b>. Ketuk <b>+ Tempel bab berikutnya</b> di bawah.</div></div>' : ''}
+    ${babHtml}
+    <button class="o w100" id="pLanjut" style="margin-bottom:8px">+ Tempel bab berikutnya dari Claude</button>
+    ${sisa ? '<button class="w100" id="pSimpan">💾 Simpan materi, latihan & kosakata</button>' : '<button class="w100" id="pSelesai">Selesai</button>'}
+    <div class="mu" style="margin-top:6px">Hasil dari Claude bisa keliru. Periksa harakat, arti, dan kunci jawaban sebelum menyimpan.</div>`);
+  const B = el => I.bab[+el.dataset.b];
+  $('#back').onclick = () => { if (I.bab.some(b => b.tersimpan) || confirm('Kembali? Hasil yang belum disimpan akan hilang.')) { IMPOR = null; I.mid ? viewMateriDetail(I.mid) : viewMateri(); } };
+  $('#pLanjut').onclick = () => viewImpor(I.mid, true);
+  if ($('#pSelesai')) $('#pSelesai').onclick = () => { IMPOR = null; viewMateri(); };
+  $$('.bPakai').forEach(c => c.onchange = () => { B(c).pakai = c.checked; gambarUlangImpor(); });
+  $$('.bTuju').forEach(c => c.onchange = () => { B(c).tujuan = c.value; $(`.bBaru[data-b="${c.dataset.b}"]`).style.display = c.value ? 'none' : ''; });
+  $$('.bNo').forEach(c => c.oninput = () => { const n = parseInt(c.value, 10); B(c).nomor = n > 0 ? n : null; });
+  $$('.bJudul').forEach(c => c.oninput = () => { B(c).judul = c.value; });
+  $$('.bTeks').forEach(c => c.oninput = () => { B(c).isi = c.value; $(`.bPrev[data-b="${c.dataset.b}"]`).innerHTML = renderIsi(c.value); });
+  $$('.sPilih').forEach(c => c.onchange = () => { B(c).soal[+c.dataset.s].pilih = c.checked; });
+  $$('.sUbah').forEach(g => g.onclick = () => {
+    const b = B(g), si = +g.dataset.s;
+    formSoal(b.soal[si], ns => { b.soal[si] = Object.assign(ns, { pilih: true }); tutupSheet(); gambarUlangImpor(); }, () => { b.soal.splice(si, 1); tutupSheet(); gambarUlangImpor(); });
   });
-  $('#back').onclick = () => viewImpor(I.mid);
-  $('#pSimpan').onclick = async () => {
-    const tujuan = $('#pTuju').value, btn = $('#pSimpan');
-    if (!tujuan && !$('#pJudul').value.trim()) return toast('Isi judul materi');
+  $$('.sBaru').forEach(t => t.onclick = () => { const b = B(t); formSoal(null, ns => { b.soal.push(Object.assign(ns, { pilih: true })); tutupSheet(); gambarUlangImpor(); }); });
+  $$('.kPilih').forEach(c => c.onchange = () => { B(c).kata[+c.dataset.i].pilih = c.checked; });
+  $$('.kUbah').forEach(g => g.onclick = () => {
+    const b = B(g), i = +g.dataset.i, w = b.kata[i];
+    if (w.ada) return toast('Kata ini sudah ada di kamus. Ubah lewat menu Kamus.');
+    formKata(w, nw => { nw.ada = cariSama(nw, KATA) || null; nw.pilih = !nw.ada; b.kata[i] = nw; tutupSheet(); gambarUlangImpor(); }, () => { b.kata.splice(i, 1); tutupSheet(); gambarUlangImpor(); });
+  });
+  if ($('#pSimpan')) $('#pSimpan').onclick = async () => {
+    const dipakai = I.bab.filter(b => b.pakai && !b.tersimpan), btn = $('#pSimpan');
+    if (!dipakai.length) return toast('Pilih minimal satu bab');
+    if (dipakai.some(b => !b.tujuan && !b.judul.trim())) return toast('Isi judul setiap bab baru');
+    if (!KELAS.length) return toast('Buat kelas dulu di ⚙️ Atur');
     btn.disabled = true; btn.textContent = 'Menyimpan…';
+    const db = fb.db, ref = id => db.collection('kata').doc(id);
+    let urutMax = Math.max(0, ...MATERI.map(m => Number(m.urut) || 0)), akhir = '', jumlah = 0;
     try {
-      const db = fb.db, now = Date.now();
-      let mid = tujuan;
-      if (tujuan) {
-        const m = MATERI.find(x => x.id === tujuan);
-        await db.collection('materi').doc(tujuan).update({ isi: [m && m.isi, I.isi].filter(Boolean).join('\n\n'), tu: now });
-      } else {
-        const r = await db.collection('materi').add({ judul: $('#pJudul').value.trim(), isi: I.isi, urut: MATERI.length + 1, kelas: AKTIF ? [AKTIF] : KELAS.map(k => k.id), t: now, tu: now });
-        mid = r.id;
+      for (const b of dipakai) {
+        const now = Date.now(), soal = b.soal.filter(x => x.pilih).map(({ pilih, ...x }) => x);
+        let mid = b.tujuan;
+        if (mid) {
+          const m = MATERI.find(x => x.id === mid);
+          await db.collection('materi').doc(mid).update({ isi: [m && m.isi, b.isi].filter(Boolean).join('\n\n'), soal: [...soalMateri(m), ...soal], tu: now });
+        } else {
+          const urut = b.nomor || urutMax + 1; urutMax = Math.max(urutMax, urut);
+          const r = await db.collection('materi').add({ judul: b.judul.trim(), isi: b.isi, soal, urut, kelas: AKTIF ? [AKTIF] : KELAS.map(k => k.id), t: now, tu: now });
+          mid = r.id;
+        }
+        const ops = [];
+        for (const w of b.kata) {
+          if (w.ada) ops.push([ref(w.ada.id), { m: firebase.firestore.FieldValue.arrayUnion(mid) }, true]);
+          else if (w.pilih) {
+            if (I.simpan.has(w.id)) ops.push([ref(w.id), { m: firebase.firestore.FieldValue.arrayUnion(mid) }, true]);
+            else { const { ada, pilih, sebelum, ...d } = w; ops.push([ref(w.id), Object.assign(d, { m: [mid], t: now }), false]); }
+          }
+        }
+        for (let i = 0; i < ops.length; i += 400) {
+          const bt = db.batch();
+          ops.slice(i, i + 400).forEach(([r, d, upd]) => upd ? bt.update(r, d) : bt.set(r, d));
+          await bt.commit();
+        }
+        b.kata.forEach(w => { if (!w.ada && w.pilih) I.simpan.add(w.id); });
+        b.tersimpan = true; akhir = mid; jumlah++;
       }
-      const ops = [];
-      for (const w of I.kata) {
-        if (w.ada) ops.push([db.collection('kata').doc(w.ada.id), { m: firebase.firestore.FieldValue.arrayUnion(mid) }, true]);
-        else if (w.pilih) { const { ada, pilih, ...d } = w; ops.push([db.collection('kata').doc(w.id), Object.assign(d, { m: [mid], t: now }), false]); }
-      }
-      for (let i = 0; i < ops.length; i += 400) {
-        const b = db.batch();
-        ops.slice(i, i + 400).forEach(([ref, d, upd]) => upd ? b.update(ref, d) : b.set(ref, d));
-        await b.commit();
-      }
-      IMPOR = null; toast('Materi & kosakata tersimpan'); viewMateriDetail(mid);
-    } catch (e) { btn.disabled = false; btn.textContent = '💾 Simpan materi & kosakata'; toast(errTeks(e)); }
+      toast(`${jumlah} bab tersimpan`);
+      if (I.bab.every(b => b.tersimpan || !b.pakai)) { IMPOR = null; jumlah === 1 && dipakai.length === 1 && I.bab.length === 1 ? viewMateriDetail(akhir) : viewMateri(); }
+      else gambarUlangImpor();
+    } catch (e) {
+      toast(errTeks(e) + (jumlah ? ` (${jumlah} bab sudah tersimpan)` : ''));
+      gambarUlangImpor();
+    }
   };
+}
+// Formulir satu soal (dipakai saat memeriksa hasil Claude dan saat guru mengelola soal)
+function formSoal(x, simpan, hapus) {
+  x = x || { tipe: 'pg', tanya: '', opsi: [], jawab: '', bahas: '' };
+  bukaSheet(`<h2>${x.tanya ? 'Ubah soal' : 'Soal baru'}</h2>
+    <form id="fS">
+    <label>Jenis soal</label><select name="tipe">${Object.entries(TIPE_SOAL).map(([k, v]) => `<option value="${k}" ${x.tipe === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+    <label>Pertanyaan / pernyataan</label><textarea name="tanya" dir="auto" style="min-height:90px">${esc(x.tanya)}</textarea>
+    <div id="fsPg"><label>Pilihan jawaban (satu per baris)</label><textarea name="opsi" dir="auto" style="min-height:110px">${esc((x.opsi || []).join('\n'))}</textarea></div>
+    <div id="fsBs"><label>Kunci jawaban</label><select name="jawabBs"><option ${x.jawab === 'Benar' ? 'selected' : ''}>Benar</option><option ${x.jawab === 'Salah' ? 'selected' : ''}>Salah</option></select></div>
+    <div id="fsJawab"><label id="fsJawabL">Kunci jawaban</label><input name="jawab" dir="auto" value="${esc(x.tipe === 'bs' ? '' : x.jawab)}"></div>
+    <label>Pembahasan (boleh kosong)</label><textarea name="bahas" dir="auto" style="min-height:70px">${esc(x.bahas)}</textarea>
+    <button class="w100" type="submit" style="margin-top:12px">Simpan</button>
+    ${hapus ? '<button class="d w100" type="button" id="fsHapus" style="margin-top:8px">Hapus soal</button>' : ''}
+    <button class="o w100" type="button" id="fsBatal" style="margin-top:8px">Batal</button></form>`);
+  const f = $('#fS').elements;
+  const atur = () => {
+    const t = f.tipe.value;
+    $('#fsPg').style.display = t === 'pg' ? '' : 'none';
+    $('#fsBs').style.display = t === 'bs' ? '' : 'none';
+    $('#fsJawab').style.display = t === 'bs' ? 'none' : '';
+    $('#fsJawabL').textContent = t === 'pg' ? 'Kunci jawaban (tulis sama persis dengan salah satu pilihan)' : 'Kunci jawaban';
+  };
+  f.tipe.onchange = atur; atur();
+  $('#fsBatal').onclick = tutupSheet;
+  if (hapus) $('#fsHapus').onclick = () => { if (confirm('Hapus soal ini?')) hapus(); };
+  $('#fS').onsubmit = e => {
+    e.preventDefault();
+    const t = f.tipe.value;
+    const ns = rapikanSoal({ id: x.id, tipe: t, soal: f.tanya.value, pilihan: t === 'pg' ? f.opsi.value.split('\n') : [], jawaban: t === 'bs' ? f.jawabBs.value : f.jawab.value, pembahasan: f.bahas.value });
+    if (!ns) return toast(!f.tanya.value.trim() ? 'Isi pertanyaannya' : t === 'pg' ? 'Isi minimal 2 pilihan, dan kunci jawaban harus sama dengan salah satu pilihan' : 'Isi kunci jawabannya');
+    simpan(ns);
+  };
+}
+// Guru: daftar soal satu bab
+function viewKelolaSoal(mid) {
+  live = () => viewKelolaSoal(mid);
+  const m = MATERI.find(x => x.id === mid);
+  if (!m) { live = viewMateri; return viewMateri(); }
+  const soal = soalMateri(m);
+  say(`<button class="o sm" id="back">‹ ${esc(m.judul || 'Kembali')}</button>
+    <h2 style="margin-top:10px">🧠 Soal latihan pemahaman</h2>
+    <div class="mu" style="margin-bottom:8px">${esc(labelBab(m))} · ketuk soal untuk mengubah atau menghapus.</div>
+    <div class="c" id="sList">${soal.map((x, i) => `<div class="row" data-i="${i}"><div class="g">${ringkasSoalHtml(x, i)}</div><span class="mu">›</span></div>`).join('') || '<div class="empty">Belum ada soal.</div>'}</div>
+    <button class="w100" id="sBaru">+ Tambah soal</button>
+    ${soal.length ? '<button class="o w100" id="sCoba" style="margin-top:8px">▶️ Coba latihan ini</button>' : ''}`);
+  const simpanSemua = async list => {
+    try { await fb.db.collection('materi').doc(mid).update({ soal: list, tu: Date.now() }); tutupSheet(); toast('Tersimpan'); }
+    catch (e) { toast(errTeks(e)); }
+  };
+  $('#back').onclick = () => viewMateriDetail(mid);
+  $$('#sList .row').forEach(r => r.onclick = () => {
+    const i = +r.dataset.i;
+    formSoal(soal[i], ns => simpanSemua(soal.map((x, j) => j === i ? ns : x)), () => simpanSemua(soal.filter((x, j) => j !== i)));
+  });
+  $('#sBaru').onclick = () => formSoal(null, ns => simpanSemua([...soal, ns]));
+  if ($('#sCoba')) $('#sCoba').onclick = () => mulaiPaham('m:' + mid, true);
 }
 
 // =================================================================
@@ -787,6 +978,7 @@ function daftarKataHtml(list, sid) {
 function pasangKlikKata(sel) { $$(sel + ' .kr').forEach(r => r.onclick = () => { const w = KATA.find(x => x.id === r.dataset.id); detailKata(r.dataset.id); if (w) ucap(tampilKata(w)); }); }
 function viewKamus() {
   live = viewKamus;
+  if (kamusM && !materiTampil().some(m => m.id === kamusM)) kamusM = '';
   const semua = kataTampil().sort(cmpKata);
   const q = kamusQ.trim(), nq = norm(q), lq = q.toLowerCase();
   const list = semua.filter(w => (!kamusM || (w.m || []).includes(kamusM)) && (!q || (nq && norm(w.kata + (w.lain || '') + (w.mashdar || '') + (w.amr || '')).includes(nq)) || String(w.arti).toLowerCase().includes(lq)));
@@ -795,8 +987,8 @@ function viewKamus() {
   const sid = ROLE === 'murid' ? ME.sid : null, p = sid ? prog(sid) : null;
   const hafal = p ? semua.filter(w => dikuasai(p[w.id])).length : 0;
   say(`<div class="r" style="margin-bottom:8px"><input id="kQ" type="search" placeholder="Cari kata atau arti…" value="${esc(kamusQ)}" aria-label="Cari"></div>
-    <select id="kM" style="margin-bottom:8px"><option value="">Semua materi</option>${materiTampil().map(m => `<option value="${m.id}" ${m.id === kamusM ? 'selected' : ''}>${esc(m.judul)}</option>`).join('')}</select>
-    <div class="mu">${semua.length} kosakata, urut huruf hijaiyyah${p ? ` · ${hafal} sudah hafal <span class="dot ok" style="display:inline-block"></span>` : ''} · ketuk kata untuk mendengar 🔊</div>
+    <select id="kM" style="margin-bottom:8px" aria-label="Pilih bab"><option value="">📚 Kamus lengkap (semua bab)</option>${materiTampil().map(m => `<option value="${m.id}" ${m.id === kamusM ? 'selected' : ''}>${esc(labelBab(m))}</option>`).join('')}</select>
+    <div class="mu">${kamusM ? `${semua.filter(w => (w.m || []).includes(kamusM)).length} kosakata di bab ini` : `${semua.length} kosakata dari semua bab`}, urut huruf hijaiyyah${p ? ` · ${hafal} sudah hafal <span class="dot ok" style="display:inline-block"></span>` : ''} · ketuk kata untuk mendengar 🔊</div>
     ${ROLE === 'guru' ? '<div class="r" style="margin:8px 0"><button class="o sm" id="kTambah">+ Tambah kata</button><button class="o sm" id="kWord">⬇️ Unduh Word</button></div>' : ''}
     ${huruf.length > 1 ? `<div class="huruf">${huruf.map(h => `<button data-h="${h}">${h}</button>`).join('')}</div>` : ''}
     <div id="kList">${huruf.map(h => `<div class="hh ar" id="h-${h}">${h}</div><div class="c" style="padding:4px 10px">${daftarKataHtml(grup[h], sid)}</div>`).join('') || `<div class="empty">${q || kamusM ? 'Tidak ada yang cocok.' : 'Belum ada kosakata.'}</div>`}</div>`);
@@ -810,7 +1002,7 @@ function viewKamus() {
       if (ada) return toast(`Sudah ada: ${tampilKata(ada)}`);
       try { await fb.db.collection('kata').doc(w.id).set(Object.assign(w, { m: kamusM ? [kamusM] : [], t: Date.now() })); tutupSheet(); toast('Kata ditambahkan'); } catch (e) { toast(errTeks(e)); }
     });
-    $('#kWord').onclick = () => unduhWord(list);
+    $('#kWord').onclick = () => { const m = MATERI.find(x => x.id === kamusM); unduhWord(list, m ? labelBab(m) : ''); };
   }
 }
 function detailKata(id) {
@@ -865,7 +1057,7 @@ function formKata(w, simpan, hapus) {
   };
 }
 // Unduh kamus sebagai tabel Word bernomor (seperti aplikasi Daftar Mufradat)
-async function unduhWord(list) {
+async function unduhWord(list, sub) {
   if (!list.length) return toast('Kamus masih kosong');
   toast('Menyiapkan file…');
   try { if (!window.JSZip) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'); }
@@ -880,12 +1072,12 @@ async function unduhWord(list) {
   const head = `<w:tr><w:trPr><w:tblHeader/></w:trPr>${H.map((h, i) => cell(i, pLat(h, { b: 1, c: 1 }), 1)).join('')}</w:tr>`;
   const rows = list.map((w, n) => `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cell(0, pLat(String(n + 1), { c: 1 }))}${cell(1, pAr(w.kata))}${cell(2, pLat(JENIS[w.jenis] || w.jenis, { c: 1 }))}${cell(3, pAr(w.lain))}${cell(4, pAr(w.mashdar))}${cell(5, pAr(w.amr))}${cell(6, pAr(w.jarr))}${cell(7, pLat(w.arti))}</w:tr>`).join('');
   const b = '<w:top w:val="single" w:sz="6" w:color="999999"/><w:left w:val="single" w:sz="6" w:color="999999"/><w:bottom w:val="single" w:sz="6" w:color="999999"/><w:right w:val="single" w:sz="6" w:color="999999"/><w:insideH w:val="single" w:sz="4" w:color="BBBBBB"/><w:insideV w:val="single" w:sz="4" w:color="BBBBBB"/>';
-  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${pLat('Daftar Kosa Kata Bahasa Arab', { b: 1, c: 1, s: 32 })}${pLat(`${AKTIF ? namaKelas(AKTIF) + ' · ' : ''}${list.length} kosa kata, diurutkan menurut huruf hijaiyyah`, { c: 1, s: 20 })}<w:tbl><w:tblPr><w:tblW w:w="15800" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders>${b}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${W.map(x => `<w:gridCol w:w="${x}"/>`).join('')}</w:tblGrid>${head}${rows}</w:tbl><w:p/><w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="720" w:right="520" w:bottom="720" w:left="520" w:header="400" w:footer="400" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${pLat('Daftar Kosa Kata Bahasa Arab', { b: 1, c: 1, s: 32 })}${pLat(`${sub ? sub + ' · ' : ''}${AKTIF ? namaKelas(AKTIF) + ' · ' : ''}${list.length} kosa kata, diurutkan menurut huruf hijaiyyah`, { c: 1, s: 20 })}<w:tbl><w:tblPr><w:tblW w:w="15800" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders>${b}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${W.map(x => `<w:gridCol w:w="${x}"/>`).join('')}</w:tblGrid>${head}${rows}</w:tbl><w:p/><w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="720" w:right="520" w:bottom="720" w:left="520" w:header="400" w:footer="400" w:gutter="0"/></w:sectPr></w:body></w:document>`;
   const z = new JSZip();
   z.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
   z.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
   z.file('word/document.xml', doc);
-  unduh(await z.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), 'Daftar Kosa Kata Arab.docx');
+  unduh(await z.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), sub ? `Kosa Kata - ${sub.replace(/[\\/:*?"<>|]/g, '')}.docx` : 'Daftar Kosa Kata Arab.docx');
 }
 
 // =================================================================
@@ -900,7 +1092,7 @@ const TIPE = {
   mashdar: { n: 'Mashdar', d: "Mashdar dari fi'il", ok: w => w.jenis === 'fiil' && !!w.mashdar },
   amr: { n: "Fi'il amr", d: 'Kata kerja perintah', ok: w => w.jenis === 'fiil' && !!w.amr },
 };
-let LAT = { sumber: 'semua', tipe: 'campur', n: 10 };
+let LAT = { jenis: 'kata', sumber: 'semua', tipe: 'campur', n: 10 };
 let Q = null;
 function kumpulanKata(sumber) {
   if (sumber.startsWith('m:')) return kataMateri(sumber.slice(2));
@@ -937,12 +1129,13 @@ function bunyi(jenis) {
 function viewLatihanAwal(o) {
   live = null; Q = null;
   if (o) Object.assign(LAT, o);
+  if (LAT.jenis === 'materi') return viewPahamAwal();
   const pool = kumpulanKata(LAT.sumber);
   const tipeOk = Object.keys(TIPE).filter(t => !TIPE[t].ok || pool.filter(TIPE[t].ok).length >= 4 && KATA.filter(TIPE[t].ok).length >= 4);
   if (!tipeOk.includes(LAT.tipe)) LAT.tipe = 'campur';
   const sumberOpts = [['semua', 'Semua kosakata'], ...(ROLE === 'murid' ? [['belum', 'Kata yang belum hafal']] : []), ...materiTampil().map(m => ['m:' + m.id, m.judul])];
   if (LAT.sumber.startsWith('ids:')) sumberOpts.unshift([LAT.sumber, 'Ulang kata yang salah']);
-  say(`<h2>✏️ Latihan</h2>
+  say(`<h2>✏️ Latihan</h2>${jenisLatihanHtml()}
     ${ROLE === 'guru' ? '<div class="mu" style="margin-bottom:8px">Mode coba: hasil latihan guru tidak disimpan.</div>' : ''}
     <div class="c">
       <label>Kosakata dari</label><select id="lSum">${sumberOpts.map(([v, n]) => `<option value="${esc(v)}" ${v === LAT.sumber ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
@@ -958,6 +1151,7 @@ function viewLatihanAwal(o) {
       ${KATA.length < 4 ? '<div class="mu" style="margin-top:6px">Latihan bisa dimulai setelah ada minimal 4 kosakata di kamus.</div>' : pool.length < 4 ? '<div class="mu" style="margin-top:6px">Kosakata di pilihan ini kurang dari 4.</div>' : ''}
     </div>
     ${ROLE === 'murid' ? riwayatLatihanHtml(HASIL.filter(h => h.sid === ME.sid), 5) : ''}`);
+  pasangJenisLatihan();
   $('#lSum').onchange = e => viewLatihanAwal({ sumber: e.target.value });
   $$('#lTipe button').forEach(b => b.onclick = () => viewLatihanAwal({ tipe: b.dataset.t }));
   $$('#lN button').forEach(b => b.onclick = () => viewLatihanAwal({ n: +b.dataset.n }));
@@ -967,7 +1161,7 @@ function viewLatihanAwal(o) {
 function riwayatLatihanHtml(list, maks, hapus) {
   list = [...list].sort((a, b) => b.t - a.t).slice(0, maks);
   if (!list.length) return '';
-  return `<div class="c"><h2>Latihan terakhir</h2>${list.map(h => `<div class="row" style="cursor:default"><div class="g"><b>${esc(h.sumber || '')}</b><div class="mu">${esc((TIPE[h.mode] || {}).n || h.mode)} · ${fmtWaktu(h.t)}</div></div><b style="font-size:18px">${h.nilai}</b><span class="mu">${h.benar}/${h.total}</span>${hapus ? `<button class="o sm f0 hapusH" data-h="${h.id}" aria-label="Hapus latihan ini">🗑</button>` : ''}</div>`).join('')}</div>`;
+  return `<div class="c"><h2>Latihan terakhir</h2>${list.map(h => `<div class="row" style="cursor:default"><div class="g"><b>${esc(h.sumber || '')}</b><div class="mu">${esc(namaMode(h.mode))} · ${fmtWaktu(h.t)}</div></div><b style="font-size:18px">${h.nilai}</b><span class="mu">${h.benar}/${h.total}</span>${hapus ? `<button class="o sm f0 hapusH" data-h="${h.id}" aria-label="Hapus latihan ini">🗑</button>` : ''}</div>`).join('')}</div>`;
 }
 // Bentuk satu soal pilihan ganda; null bila pilihan pengecohnya kurang
 function buatSoal(w, tipe) {
@@ -1049,7 +1243,7 @@ async function selesaiLatihan() {
   const total = Q.jawab.length, benar = Q.jawab.filter(j => j.ok).length, nilai = Math.round(benar / total * 100);
   const salah = [...new Set(Q.jawab.filter(j => !j.ok).map(j => j.id))];
   setTimeout(() => bunyi('selesai'), 350);
-  const pesan = nilai === 100 ? 'Mumtaz! Sempurna 🌟' : nilai >= 80 ? 'Jayyid jiddan! 👏' : nilai >= 60 ? 'Jayyid, terus berlatih 💪' : 'Ayo ulangi lagi, pasti bisa 🤲';
+  const pesan = pesanNilai(nilai);
   say(`<div class="c" style="text-align:center"><div class="mu">${esc(Q.sumber)} · ${esc(TIPE[Q.mode].n)}</div>
       <div style="font-size:56px;font-weight:800;color:var(--p)">${nilai}</div><div>${benar} dari ${total} ${Q.mode === 'kartu' ? 'sudah hafal' : 'benar'}</div><div style="margin-top:6px;font-weight:600">${pesan}</div>
       <div class="mu" id="qSimpan" style="margin-top:6px">${ROLE === 'murid' ? 'Menyimpan hasil…' : 'Mode coba guru: hasil tidak disimpan.'}</div></div>
@@ -1071,6 +1265,136 @@ async function selesaiLatihan() {
     b.set(db.collection('hasil').doc(), { sid, uid: ME.uid, t: now, mode: Q.mode, sumber: Q.sumber, benar, total, nilai, salah: salah.slice(0, 100) });
     b.set(db.collection('progres').doc(sid), { k, t: now }, { merge: true });
     await b.commit();
+    if ($('#qSimpan')) $('#qSimpan').textContent = '✓ Hasil tersimpan dan terlihat oleh guru';
+  } catch (e) { if ($('#qSimpan')) $('#qSimpan').textContent = 'Hasil belum tersimpan: ' + errTeks(e); }
+}
+
+// =================================================================
+//                 LATIHAN PEMAHAMAN MATERI (per bab)
+// =================================================================
+const pesanNilai = nilai => nilai === 100 ? 'Mumtaz! Sempurna 🌟' : nilai >= 80 ? 'Jayyid jiddan! 👏' : nilai >= 60 ? 'Jayyid, terus berlatih 💪' : 'Ayo ulangi lagi, pasti bisa 🤲';
+const namaMode = m => m === 'materi' ? 'Latihan pemahaman' : (TIPE[m] || {}).n || m;
+const babBersoal = () => materiTampil().filter(m => soalMateri(m).length);
+function jenisLatihanHtml() {
+  return `<div class="chips" id="lJenis" style="margin-bottom:10px"><button data-j="kata" class="${LAT.jenis !== 'materi' ? 'on' : ''}">📚 Kosakata</button><button data-j="materi" class="${LAT.jenis === 'materi' ? 'on' : ''}">🧠 Pemahaman materi</button></div>`;
+}
+function pasangJenisLatihan() {
+  $$('#lJenis button').forEach(b => b.onclick = () => viewLatihanAwal({ jenis: b.dataset.j }));
+  $$('#lBunyi button').forEach(b => b.onclick = () => { BUNYI = b.dataset.b === '1'; localStorage.setItem('takallum-bunyi', BUNYI ? '1' : '0'); viewLatihanAwal(); if (BUNYI) bunyi('benar'); });
+}
+let PAHAM = { sumber: 'semua', n: 10 }, QP = null;
+function soalDari(sumber) {
+  const dari = m => soalMateri(m).map(x => Object.assign({ mid: m.id }, x));
+  if (sumber.startsWith('m:')) { const m = MATERI.find(x => x.id === sumber.slice(2)); return m ? dari(m) : []; }
+  return babBersoal().flatMap(dari);
+}
+function namaSumberPaham(sumber) {
+  if (sumber.startsWith('m:')) { const m = MATERI.find(x => x.id === sumber.slice(2)); return m ? m.judul : 'Materi'; }
+  return 'Semua bab';
+}
+function viewPahamAwal() {
+  live = null; QP = null;
+  const list = babBersoal();
+  if (PAHAM.sumber !== 'semua' && !list.some(m => 'm:' + m.id === PAHAM.sumber)) PAHAM.sumber = 'semua';
+  const pool = soalDari(PAHAM.sumber);
+  say(`<h2>✏️ Latihan</h2>${jenisLatihanHtml()}
+    ${ROLE === 'guru' ? '<div class="mu" style="margin-bottom:8px">Mode coba: hasil latihan guru tidak disimpan.</div>' : ''}
+    <div class="c">
+      <label>Soal dari</label><select id="pSum"><option value="semua">Semua bab (diacak)</option>${list.map(m => `<option value="m:${m.id}" ${'m:' + m.id === PAHAM.sumber ? 'selected' : ''}>${esc(labelBab(m))}</option>`).join('')}</select>
+      <div class="mu" style="margin-top:4px">${pool.length} soal · pilihan ganda, benar/salah, dan isian singkat</div>
+      <label>Jumlah soal</label>
+      <div class="chips" id="pN">${[5, 10, 20, 0].map(n => `<button data-n="${n}" class="${n === PAHAM.n ? 'on' : ''}">${n || 'Semua'}</button>`).join('')}</div>
+      <label>Bunyi saat menjawab</label>
+      <div class="chips" id="lBunyi"><button data-b="1" class="${BUNYI ? 'on' : ''}">🔔 Nyala</button><button data-b="0" class="${BUNYI ? '' : 'on'}">🔕 Mati</button></div>
+      <button class="w100" id="pMulai" style="margin-top:14px" ${pool.length ? '' : 'disabled'}>Mulai latihan</button>
+      ${list.length ? '' : `<div class="mu" style="margin-top:6px">${ROLE === 'guru' ? 'Belum ada soal. Soal dibuat otomatis saat materi ditambahkan dari PDF, atau lewat 📖 Materi → buka bab → ✏️ Kelola soal.' : 'Guru belum menambahkan soal latihan pemahaman.'}</div>`}
+    </div>
+    ${ROLE === 'murid' ? riwayatLatihanHtml(HASIL.filter(h => h.sid === ME.sid && h.mode === 'materi'), 5) : ''}`);
+  pasangJenisLatihan();
+  $('#pSum').onchange = e => { PAHAM.sumber = e.target.value; viewPahamAwal(); };
+  $$('#pN button').forEach(b => b.onclick = () => { PAHAM.n = +b.dataset.n; viewPahamAwal(); });
+  $('#pMulai').onclick = () => mulaiPaham();
+}
+// semua = true: pakai semua soal bab itu (dari tombol di halaman materi)
+function mulaiPaham(sumber, semua) {
+  if (sumber) PAHAM.sumber = sumber;
+  let soal = soalDari(PAHAM.sumber);
+  if (PAHAM.sumber === 'semua') soal = acak(soal);
+  soal = soal.slice(0, Math.min(semua || !PAHAM.n ? soal.length : PAHAM.n, 100));
+  if (!soal.length) return toast('Belum ada soal.');
+  LAT.jenis = 'materi';
+  if (ROLE === 'murid' && curTab !== 'latihan') { curTab = 'latihan'; $$('#navIn button').forEach(b => b.classList.toggle('on', b.dataset.t === 'latihan')); }
+  QP = { soal: soal.map(x => x.tipe === 'pg' ? Object.assign({}, x, { opsi: acak(x.opsi) }) : x), i: 0, jawab: [], sumber: 'Pemahaman: ' + namaSumberPaham(PAHAM.sumber), asal: PAHAM.sumber };
+  tampilPaham();
+}
+function tampilPaham() {
+  live = null;
+  const s = QP.soal[QP.i], n = QP.soal.length, ar = t => banyakArab(t) ? 'ar' : '';
+  const atas = `<div class="r" style="align-items:center;margin-bottom:8px"><div class="bar"><i style="width:${QP.i / n * 100}%"></i></div><span class="f0 mu">${QP.i + 1}/${n}</span><button class="o sm f0" id="qStop">Berhenti</button></div>`;
+  let bawah;
+  if (s.tipe === 'pg') bawah = `<div class="opsi" id="qOpsi">${s.opsi.map((o, i) => `<button data-i="${i}" dir="auto" class="${ar(o)}">${esc(o)}</button>`).join('')}</div>`;
+  else if (s.tipe === 'bs') bawah = `<div class="opsi" id="qOpsi" style="grid-template-columns:1fr 1fr"><button data-v="Benar">✅ Benar</button><button data-v="Salah">❌ Salah</button></div>`;
+  else bawah = `<textarea id="qIsi" dir="auto" placeholder="Tulis jawabanmu…" style="min-height:80px"></textarea><button class="w100" id="qCek" style="margin-top:8px">Periksa jawaban</button>`;
+  say(`${atas}<div class="c"><div class="mu">${TIPE_SOAL[s.tipe]}${s.tipe === 'bs' ? ' · benar atau salah pernyataan ini?' : ''}</div>
+      <div class="tanya ${ar(s.tanya)}" dir="auto">${teksSoal(s.tanya)}</div>${banyakArab(s.tanya) ? `<div style="margin-top:4px">${tombolUcap(s.tanya)}</div>` : ''}</div>
+    ${bawah}<div id="qInfo"></div>`);
+  const kunci = () => `<div style="margin-top:4px">Jawaban: <span dir="auto" class="${ar(s.jawab)}" style="${banyakArab(s.jawab) ? 'font-size:24px' : 'font-weight:600'}">${esc(s.jawab)}</span></div>${s.bahas ? `<div class="mu" style="margin-top:4px" dir="auto">${teksSoal(s.bahas)}</div>` : ''}`;
+  const tunjuk = benar => {
+    bunyi(benar ? 'benar' : 'salah'); if (navigator.vibrate && !benar) try { navigator.vibrate(120); } catch (e) { }
+    $('#qInfo').innerHTML = `<div class="c" style="margin-top:10px;border-color:${benar ? 'var(--ok)' : 'var(--rd)'}"><b>${benar ? '✅ Benar' : '❌ Kurang tepat'}</b>${kunci()}</div>
+      <button class="w100" id="qLanjut">${QP.i + 1 < n ? 'Lanjut →' : 'Lihat hasil'}</button>`;
+    $('#qLanjut').onclick = () => jawabPaham(benar);
+    setTimeout(() => { if ($('#qLanjut')) $('#qLanjut').focus(); }, 0);
+  };
+  if (s.tipe === 'pg') $$('#qOpsi button').forEach(b => b.onclick = () => {
+    const benar = s.opsi[+b.dataset.i] === s.jawab;
+    $$('#qOpsi button').forEach(x => { x.disabled = true; x.style.opacity = 1; if (s.opsi[+x.dataset.i] === s.jawab) x.classList.add('benar'); });
+    if (!benar) b.classList.add('salah');
+    tunjuk(benar);
+  });
+  if (s.tipe === 'bs') $$('#qOpsi button').forEach(b => b.onclick = () => {
+    const benar = b.dataset.v === s.jawab;
+    $$('#qOpsi button').forEach(x => { x.disabled = true; x.style.opacity = 1; if (x.dataset.v === s.jawab) x.classList.add('benar'); });
+    if (!benar) b.classList.add('salah');
+    tunjuk(benar);
+  });
+  if (s.tipe === 'isian') $('#qCek').onclick = () => {
+    const v = $('#qIsi').value.trim();
+    $('#qIsi').readOnly = true; $('#qCek').style.display = 'none';
+    if (samaJawab(v, s.jawab)) return tunjuk(true);
+    // Jawaban bebas: murid membandingkan sendiri dengan kunci jawaban
+    $('#qInfo').innerHTML = `<div class="c" style="margin-top:10px"><b>Bandingkan dengan jawabanmu</b>${kunci()}</div>
+      <div class="r"><button class="o" id="qSalahS" style="border-color:var(--rd);color:var(--rd)">🔁 Jawabanku salah</button><button id="qBenarS" style="background:var(--ok);color:#fff">✅ Jawabanku benar</button></div>`;
+    $('#qSalahS').onclick = () => { bunyi('salah'); jawabPaham(false); };
+    $('#qBenarS').onclick = () => { bunyi('benar'); jawabPaham(true); };
+  };
+  $('#qStop').onclick = () => { if (QP.jawab.length && !confirm('Hentikan latihan? Jawaban sejauh ini tetap dihitung.')) return; QP.jawab.length ? selesaiPaham() : keluarPaham(); };
+}
+function keluarPaham() {
+  const asal = QP && QP.asal;
+  if (ROLE === 'guru' && asal && asal.startsWith('m:')) return viewMateriDetail(asal.slice(2));
+  viewLatihanAwal({ jenis: 'materi' });
+}
+function jawabPaham(benar) {
+  QP.jawab.push({ i: QP.i, ok: benar });
+  QP.i++;
+  if (QP.i < QP.soal.length) tampilPaham(); else selesaiPaham();
+}
+async function selesaiPaham() {
+  const total = QP.jawab.length, benar = QP.jawab.filter(j => j.ok).length, nilai = Math.round(benar / total * 100);
+  const salah = QP.jawab.filter(j => !j.ok).map(j => QP.soal[j.i]), sumber = QP.sumber;
+  setTimeout(() => bunyi('selesai'), 350);
+  say(`<div class="c" style="text-align:center"><div class="mu">${esc(sumber)}</div>
+      <div style="font-size:56px;font-weight:800;color:var(--p)">${nilai}</div><div>${benar} dari ${total} benar</div><div style="margin-top:6px;font-weight:600">${pesanNilai(nilai)}</div>
+      <div class="mu" id="qSimpan" style="margin-top:6px">${ROLE === 'murid' ? 'Menyimpan hasil…' : 'Mode coba guru: hasil tidak disimpan.'}</div></div>
+    ${salah.length ? `<div class="c"><h2>Perlu dipelajari lagi (${salah.length})</h2>${salah.map(x => `<div class="row" style="cursor:default;display:block"><div dir="auto" class="${banyakArab(x.tanya) ? 'ar' : ''}" style="${banyakArab(x.tanya) ? 'font-size:22px' : ''}">${teksSoal(x.tanya)}</div><div class="mu" style="margin-top:4px">Jawaban: <span dir="auto" class="${banyakArab(x.jawab) ? 'ar' : ''}" style="${banyakArab(x.jawab) ? 'font-size:20px' : ''}">${esc(x.jawab)}</span>${x.bahas ? ` · ${esc(x.bahas)}` : ''}</div></div>`).join('')}
+      <button class="w100" id="qUlang" style="margin-top:8px">🔁 Ulangi soal yang salah</button></div>` : ''}
+    <button class="o w100" id="qLagi">${ROLE === 'guru' && QP.asal.startsWith('m:') ? 'Kembali ke materi' : 'Latihan lain'}</button>`);
+  if ($('#qUlang')) $('#qUlang').onclick = () => { QP = { soal: acak(salah).map(x => x.tipe === 'pg' ? Object.assign({}, x, { opsi: acak(x.opsi) }) : x), i: 0, jawab: [], sumber, asal: QP.asal }; tampilPaham(); };
+  $('#qLagi').onclick = keluarPaham;
+  if (ROLE !== 'murid') return;
+  try {
+    await fb.db.collection('hasil').add({ sid: ME.sid, uid: ME.uid, t: Date.now(), mode: 'materi', sumber, benar, total, nilai, salah: [] });
     if ($('#qSimpan')) $('#qSimpan').textContent = '✓ Hasil tersimpan dan terlihat oleh guru';
   } catch (e) { if ($('#qSimpan')) $('#qSimpan').textContent = 'Hasil belum tersimpan: ' + errTeks(e); }
 }
