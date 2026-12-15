@@ -1,0 +1,128 @@
+rules_version = '2';
+// Aturan keamanan Firestore untuk aplikasi Kelas At Takallum (proyek Firebase sendiri, terpisah dari Kelas Bahasa Arab).
+// Email guru utama ada di fungsi isAdmin() (huruf kecil), sama seperti di config.js.
+// Guru lain ditambahkan guru utama dari aplikasi (⚙️ Atur), tersimpan di config/guru.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function emailSaya() { return request.auth.token.get('email', '').lower(); }
+    // Guru utama: boleh mengelola daftar guru lain
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.get('email_verified', false) == true
+        && emailSaya() in ['thahirlatief92@gmail.com'];
+    }
+    // Guru: guru utama, atau email yang didaftarkan guru utama di config/guru
+    function isGuru() {
+      return isAdmin()
+        || (request.auth != null
+          && request.auth.token.get('email_verified', false) == true
+          && emailSaya() != ''
+          && emailSaya() in get(/databases/$(database)/documents/config/guru).data.get('emails', []));
+    }
+    function akses() {
+      return get(/databases/$(database)/documents/akses/$(request.auth.uid)).data;
+    }
+    // Kode kelas tersimpan sebagai kode/{kode} = { kid }. Murid yang memasukkan kode yang masih berlaku
+    function kodeAda(k) { return k is string && k.matches('^[A-Za-z0-9_-]{4,40}$') && exists(/databases/$(database)/documents/kode/$(k)); }
+    function isMurid() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/akses/$(request.auth.uid))
+        && kodeAda(akses().kode);
+    }
+    function sidSaya() { return akses().sid; }
+    // Langganan: bila kelas murid "wajib bayar", murid hanya boleh membuka materi/kosakata/latihan
+    // sampai tanggal aktifnya (murid.aktifMs) ditambah masa tenggang kelas (hari).
+    function sudahBayar() {
+      let a = akses();
+      let k = get(/databases/$(database)/documents/kelas/$(get(/databases/$(database)/documents/kode/$(a.kode)).data.kid)).data;
+      return k.get('wajibBayar', false) != true
+        || (a.sid != ''
+          && get(/databases/$(database)/documents/murid/$(a.sid)).data.get('aktifMs', 0)
+             + k.get('tenggang', 0) * 86400000 > request.time.toMillis());
+    }
+    function muridAktif() { return isMurid() && sudahBayar(); }
+
+    match /config/umum {
+      allow read: if isGuru() || isMurid();
+      allow write: if isGuru();
+    }
+    match /config/guru {
+      allow read: if isGuru();
+      allow write: if isAdmin();
+    }
+    match /config/rahasia {
+      allow read, write: if isGuru();
+    }
+
+    // akses/{uid}: tanda bahwa perangkat murid sudah memasukkan kode kelas & memilih nama
+    match /akses/{uid} {
+      allow read: if isGuru() || (request.auth != null && request.auth.uid == uid);
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['kode', 'sid', 't'])
+        && kodeAda(request.resource.data.kode)
+        && request.resource.data.sid is string
+        && (request.resource.data.sid == ''
+            || (exists(/databases/$(database)/documents/murid/$(request.resource.data.sid))
+                && get(/databases/$(database)/documents/murid/$(request.resource.data.sid)).data.get('kelas', '')
+                   == get(/databases/$(database)/documents/kode/$(request.resource.data.kode)).data.kid));
+      allow delete: if isGuru();
+    }
+
+    // Kode kelas: murid hanya bisa membuka kode yang ia ketahui (tidak bisa melihat daftar kode)
+    match /kode/{kode} {
+      allow get: if request.auth != null;
+      allow list: if isGuru();
+      allow write: if isGuru();
+    }
+    match /kelas/{id} {
+      allow read: if isGuru() || isMurid();
+      allow write: if isGuru();
+    }
+
+    // Daftar murid, materi, kosakata, dan absensi: dibaca murid, diubah guru
+    match /murid/{id} {
+      allow read: if isGuru() || isMurid();
+      allow write: if isGuru();
+    }
+    match /materi/{id} {
+      allow read: if isGuru() || muridAktif();
+      allow write: if isGuru();
+    }
+    match /kata/{id} {
+      allow read: if isGuru() || muridAktif();
+      allow write: if isGuru();
+    }
+    match /absen/{tgl} {
+      allow read: if isGuru() || isMurid();
+      allow write: if isGuru();
+    }
+
+    // Nilai dari guru (ujian, hafalan, dll.): murid hanya melihat nilainya sendiri
+    match /nilai/{id} {
+      allow read: if isGuru() || (isMurid() && resource.data.sid == sidSaya());
+      allow write: if isGuru();
+    }
+
+    // Hasil latihan: dikirim murid sendiri, tidak bisa diubah
+    match /hasil/{id} {
+      allow read: if isGuru() || (isMurid() && resource.data.sid == sidSaya());
+      allow create: if muridAktif()
+        && request.resource.data.keys().hasOnly(['sid', 'uid', 't', 'mode', 'sumber', 'benar', 'total', 'nilai', 'salah'])
+        && request.resource.data.sid == sidSaya()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.total is int && request.resource.data.total > 0 && request.resource.data.total <= 100
+        && request.resource.data.benar is int && request.resource.data.benar >= 0 && request.resource.data.benar <= request.resource.data.total;
+      allow update: if false;
+      allow delete: if isGuru();
+    }
+
+    // Kemajuan hafalan per kata, satu dokumen per murid
+    match /progres/{sid} {
+      allow read: if isGuru() || (isMurid() && sid == sidSaya());
+      allow create, update: if muridAktif() && sid == sidSaya()
+        && request.resource.data.keys().hasOnly(['k', 't']);
+      allow delete: if isGuru();
+    }
+  }
+}

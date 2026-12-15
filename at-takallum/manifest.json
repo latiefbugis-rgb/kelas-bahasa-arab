@@ -1,0 +1,14 @@
+{
+  "name": "Kelas At Takallum",
+  "short_name": "At Takallum",
+  "description": "Kelas At Takallum: materi, kosakata, latihan, absensi, dan perkembangan belajar",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f4f2",
+  "theme_color": "#7b1e2e",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
