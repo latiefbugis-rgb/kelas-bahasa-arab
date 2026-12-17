@@ -1084,6 +1084,34 @@ const ABS_PENDEK = { H: 'Hadir', T: 'Telat', I: 'Izin', S: 'Sakit', A: 'Alpa' };
 const hadirK = v => v === 'H' || v === 'T';
 const ringkasAbs = v => `Hadir ${v.filter(x => x === 'H').length} · Telat ${v.filter(x => x === 'T').length} · Izin ${v.filter(x => x === 'I').length} · Sakit ${v.filter(x => x === 'S').length} · Alpa ${v.filter(x => x === 'A').length}`;
 let absenTgl = today(), absenDraft = null;
+// ---------- laporan absensi untuk WhatsApp ----------
+const IKON_ABS = { H: '✅', T: '⏰', I: '🙏', S: '🤒', A: '❌' };
+const BULAN_PANJANG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+function teksLaporanAbsen(kid, tgl, h, catatan) {
+  const ms = muridUntuk(kid), baris = [`📋 *Laporan Absensi*`, `*${namaKelas(kid)}*`, fmtTgl(tgl)];
+  if (catatan && catatan.trim()) baris.push(`📖 ${catatan.trim()}`);
+  Object.keys(ABS).forEach(k => {
+    const nm = ms.filter(m => h[m.id] === k).map(m => m.nama);
+    if (nm.length) baris.push('', `${IKON_ABS[k]} *${ABS[k]} (${nm.length})*`, ...nm.map((n, i) => `${i + 1}. ${n}`));
+  });
+  const belum = ms.filter(m => !h[m.id]).map(m => m.nama);
+  if (belum.length) baris.push('', `⬜ *Belum diabsen (${belum.length})*`, ...belum.map((n, i) => `${i + 1}. ${n}`));
+  const hadir = ms.filter(m => hadirK(h[m.id])).length;
+  if (ms.length) baris.push('', `Kehadiran: *${hadir} dari ${ms.length}* (${Math.round(hadir / ms.length * 100)}%)`);
+  return baris.join('\n');
+}
+function teksRekapBulan(kid, ym) {
+  const [y, mo] = ym.split('-').map(Number), ms = muridUntuk(kid);
+  const abs = ABSEN.filter(a => a.kelas === kid && tglA(a).startsWith(ym)).sort((a, b) => tglA(a).localeCompare(tglA(b)));
+  const baris = [`📊 *Rekap Absensi ${BULAN_PANJANG[mo - 1]} ${y}*`, `*${namaKelas(kid)}*`, `${abs.length} pertemuan`, ''];
+  ms.forEach((m, i) => {
+    const v = abs.map(a => (a.h || {})[m.id]).filter(Boolean), c = k => v.filter(x => x === k).length, hadir = c('H') + c('T');
+    const rinci = [['T', 'telat'], ['I', 'izin'], ['S', 'sakit'], ['A', 'alpa']].filter(([k]) => c(k)).map(([k, n]) => `${n} ${c(k)}`).join(', ');
+    baris.push(`${i + 1}. ${m.nama}: hadir ${hadir}/${abs.length}${abs.length ? ` (${Math.round(hadir / abs.length * 100)}%)` : ''}${rinci ? ' · ' + rinci : ''}`);
+  });
+  return baris.join('\n');
+}
+const bukaWA = t => window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank');
 function viewAbsen() {
   live = null;
   const kid = AKTIF || (KELAS.length === 1 ? KELAS[0].id : '');
@@ -1104,8 +1132,10 @@ function viewAbsen() {
       <label>Catatan pertemuan (materi yang dipelajari, dll.)</label><input id="aCat" value="${esc(D.catatan)}">
       <div class="mu" style="margin-top:8px" id="aHit">${ringkasAbs(Object.values(D.h))} · Belum ${ms.length - Object.keys(D.h).filter(k => muridById(k)).length}</div>
       <button class="w100" id="aSimpan" style="margin-top:10px">💾 Simpan absensi</button>
+      <button class="o w100" id="aWA" style="margin-top:8px" ${ms.length ? '' : 'disabled'}>📲 Bagikan laporan ke WhatsApp</button>
       ${doc ? '<button class="o w100" id="aHapus" style="margin-top:8px">Hapus absensi tanggal ini</button>' : ''}</div>
-    <div class="c"><h2>Riwayat absensi</h2>${riw.map(a => { const v = Object.values(a.h || {}); return `<div class="row" data-t="${tglA(a)}"><div class="g"><b>${fmtTgl(tglA(a))}</b><div class="mu">${ringkasAbs(v)}${a.catatan ? ' · ' + esc(a.catatan) : ''}</div></div><span class="mu">›</span></div>`; }).join('') || '<div class="empty">Belum ada.</div>'}</div>`);
+    <div class="c"><h2>Riwayat absensi</h2>
+      <button class="o w100" id="aRekap" style="margin-bottom:6px">📲 Bagikan rekap bulan ${BULAN_PANJANG[+absenTgl.slice(5, 7) - 1]} ${absenTgl.slice(0, 4)}</button>${riw.map(a => { const v = Object.values(a.h || {}); return `<div class="row" data-t="${tglA(a)}"><div class="g"><b>${fmtTgl(tglA(a))}</b><div class="mu">${ringkasAbs(v)}${a.catatan ? ' · ' + esc(a.catatan) : ''}</div></div><span class="mu">›</span></div>`; }).join('') || '<div class="empty">Belum ada.</div>'}</div>`);
   $('#aTgl').onchange = e => { absenTgl = e.target.value || today(); absenDraft = null; viewAbsen(); };
   $('#aSemua').onclick = () => { ms.forEach(m => D.h[m.id] = 'H'); viewAbsen(); };
   $('#aCat').oninput = e => D.catatan = e.target.value;
@@ -1113,6 +1143,17 @@ function viewAbsen() {
   $$('#app .row[data-t]').forEach(r => r.onclick = () => { absenTgl = r.dataset.t; absenDraft = null; viewAbsen(); });
   $('#aSimpan').onclick = async () => {
     try { await fb.db.collection('absen').doc(docId).set({ kelas: kid, tgl: absenTgl, h: D.h, catatan: D.catatan.trim(), t: Date.now() }); toast('Absensi tersimpan'); setTimeout(viewAbsen, 300); } catch (e) { toast(errTeks(e)); }
+  };
+  // Bagikan apa yang tampil di layar; bila ada perubahan yang belum disimpan, simpan juga
+  $('#aWA').onclick = () => {
+    const berubah = !doc || JSON.stringify(doc.h || {}) !== JSON.stringify(D.h) || (doc.catatan || '') !== D.catatan.trim();
+    bukaWA(teksLaporanAbsen(kid, absenTgl, D.h, D.catatan));
+    if (berubah && Object.keys(D.h).length) fb.db.collection('absen').doc(docId).set({ kelas: kid, tgl: absenTgl, h: D.h, catatan: D.catatan.trim(), t: Date.now() }).then(() => toast('Absensi juga disimpan')).catch(e => toast(errTeks(e)));
+  };
+  $('#aRekap').onclick = () => {
+    const ym = absenTgl.slice(0, 7);
+    if (!ABSEN.some(a => a.kelas === kid && tglA(a).startsWith(ym))) return toast('Belum ada absensi tersimpan di bulan ini');
+    bukaWA(teksRekapBulan(kid, ym));
   };
   if ($('#aHapus')) $('#aHapus').onclick = async () => {
     if (!confirm(`Hapus absensi ${fmtTgl(absenTgl)}?`)) return;
