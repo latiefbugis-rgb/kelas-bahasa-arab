@@ -1392,9 +1392,9 @@ async function viewAtur() {
   if (curTab !== 'atur') return;
   const link = location.origin + location.pathname;
   const ks = urutKelas();
-  say(`<div class="c"><h2>Kelas</h2><div class="mu">Setiap kelas punya kode sendiri. Murid hanya melihat materi, kosakata, dan absensi kelasnya.</div>
-      <div id="kList">${ks.map(k => `<div class="row" style="cursor:default"><div class="g"><b>${esc(k.nama)}</b><div class="mu">Kode: <b>${esc(KODE[k.id] || '– belum ada –')}</b> · ${MURID.filter(m => m.kelas === k.id).length} murid</div></div>
-        <button class="o sm f0" data-ubah="${k.id}">Ubah</button><button class="o sm f0" data-wa="${k.id}" ${KODE[k.id] ? '' : 'disabled'} aria-label="Undang lewat WhatsApp">📲</button></div>`).join('') || '<div class="empty">Menyiapkan kelas…</div>'}</div>
+  say(`<div class="c"><h2>Kelas</h2><div class="mu">Setiap kelas punya kode sendiri. Murid hanya melihat materi, kosakata, dan absensi kelasnya.<br><b>⚙️ Atur</b>: ubah nama, kode kelas, dan wajib bayar. <b>📲 Bagikan</b>: kirim link + kode kelas ke grup WhatsApp.</div>
+      <div id="kList">${ks.map(k => `<div class="row" style="cursor:default"><div class="g"><b>${esc(k.nama)}</b><div class="mu">${KODE[k.id] ? `Kode: <b>${esc(KODE[k.id])}</b>` : '<b style="color:var(--rd)">⚠️ Belum ada kode kelas</b>'} · ${MURID.filter(m => m.kelas === k.id).length} murid${k.wajibBayar ? ' · 💳 wajib bayar' : ''}</div></div>
+        <button class="o sm f0" data-ubah="${k.id}">⚙️ Atur</button><button class="o sm f0" data-wa="${k.id}" aria-label="Bagikan link lewat WhatsApp">📲 Bagikan</button></div>`).join('') || '<div class="empty">Menyiapkan kelas…</div>'}</div>
       <button class="o w100" id="kBaru" style="margin-top:8px">+ Tambah kelas</button></div>
     ${ME.admin ? `<div class="c"><h2>Guru lain</h2><div class="mu">Guru lain bisa mengisi materi, absensi, dan nilai. Mereka masuk lewat <b>Saya guru</b> dengan email ini.</div>
       <div id="gList">${guruLain.map(e => `<div class="row" style="cursor:default"><div class="g">${esc(e)}</div><button class="o sm" data-e="${esc(e)}">Hapus</button></div>`).join('') || '<div class="empty">Belum ada.</div>'}</div>
@@ -1459,6 +1459,7 @@ async function viewAtur() {
   $('#kBaru').onclick = () => formKelas(null);
   $$('#kList [data-wa]').forEach(b => b.onclick = () => {
     const k = kelasById(b.dataset.wa), kode = KODE[k.id];
+    if (!kode) { toast('Isi kode kelas dulu'); return formKelas(k); }
     const t = `Assalamu'alaikum. Silakan buka aplikasi kelas *${k.nama}* untuk membaca materi, menghafal kosakata, dan latihan:\n${link}\n\nPilih *Saya murid*, masukkan kode kelas: *${kode}*, lalu pilih nama masing-masing.\n\nAgar mudah dibuka, pasang ke layar utama HP: menu browser (⋮ atau ⬆️) → *Tambahkan ke layar utama*.`;
     window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank');
   });
