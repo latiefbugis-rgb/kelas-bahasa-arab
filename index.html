@@ -138,6 +138,29 @@ label.cek{display:flex;gap:8px;align-items:flex-start;font-weight:600}label.cek 
 .vid iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .vidf{width:100%;max-height:70vh;border-radius:12px;background:#000}
 a.btn{display:block;text-align:center;text-decoration:none}
+/* kuis bareng */
+#kBan{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:6;width:min(94%,640px);background:var(--p);color:var(--pt);border-radius:14px;padding:12px;font-size:15px;box-shadow:0 4px 16px rgba(0,0,0,.25);display:none}
+.kopsi{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kopsi>*{display:flex;align-items:center;gap:8px;color:#fff;border-radius:12px;padding:10px;min-height:68px;font-size:18px;font-weight:600;text-align:left;border:0}
+.kopsi>* span:first-child{flex:0 0 28px;height:28px;border-radius:14px;background:rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;font-size:14px}
+.kopsi .ar{font-size:26px;font-weight:400}
+.kopsi.pilih button{min-height:88px}
+.kdiag{display:grid;gap:8px}
+.kd{display:flex;flex-direction:column;gap:3px}
+.kdl{display:flex;align-items:center;gap:6px;font-weight:600}
+.kdl .ar{font-size:22px;font-weight:400}
+.kh{flex:0 0 22px;height:22px;border-radius:11px;color:#fff;font-size:12px;display:inline-flex;align-items:center;justify-content:center}
+.kd.ok .kdl{color:var(--ok)}
+.kdb{display:flex;align-items:center;gap:6px}
+.kdb i{display:block;height:18px;border-radius:5px;min-width:3px}
+.kdb b{font-size:14px}
+.kd:not(.ok) .kdb i{opacity:.55}
+.kvert{display:flex;align-items:flex-end;gap:4px;height:170px;padding-top:18px}
+.kv{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
+.kv i{display:block;width:100%;max-width:38px;border-radius:5px 5px 0 0}
+.kv span{font-size:10.5px;color:var(--mu)}
+.kv small{font-size:11px;color:var(--mu);margin-top:2px}
+.tag{display:inline-block}
 </style>
 </head>
 <body>

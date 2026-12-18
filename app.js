@@ -255,7 +255,7 @@ function segarkan() {
   if (ROLE === 'murid' && ME.sid && live) { const m = muridById(ME.sid); if (m && kelasById(m.kelas) && !statusBayar(m).boleh) return viewKunci(m); }
   if (live) live();
 }
-function stopAll() { unsub.forEach(f => { try { f(); } catch (e) { } }); unsub = []; }
+function stopAll() { unsub.forEach(f => { try { f(); } catch (e) { } }); unsub = []; KUIS_AKTIF = []; tutupKuis(); }
 
 // ---------- navigasi bawah ----------
 let TABS = [];
@@ -267,7 +267,7 @@ function pasangNav(tabs) {
 }
 function keTab(id) {
   const t = TABS.find(x => x.id === id) || TABS[0];
-  curTab = t.id; live = null; tutupSheet(); stopSuara();
+  curTab = t.id; live = null; tutupSheet(); stopSuara(); tutupKuis();
   $$('#navIn button').forEach(b => b.classList.toggle('on', b.dataset.t === t.id));
   t.f();
 }
@@ -461,10 +461,12 @@ function mulaiGuru(u, admin) {
   unsub.push(db.collection('nilai').onSnapshot(s => { NILAI = ambil(s); segarkan(); }, putus));
   unsub.push(db.collection('hasil').orderBy('t', 'desc').limit(3000).onSnapshot(s => { HASIL = ambil(s); segarkan(); }, putus));
   unsub.push(db.collection('progres').onSnapshot(s => { PROG = {}; s.docs.forEach(d => PROG[d.id] = d.data()); segarkan(); }, putus));
+  unsub.push(db.collection('kuis').orderBy('t', 'desc').limit(100).onSnapshot(s => { KUIS = ambil(s); if (curTab === 'kuis' && !diKuis) segarkan(); }, () => { }));
   pasangNav([
     { id: 'materi', i: '📖', n: 'Materi', f: viewMateri },
     { id: 'kamus', i: '🔤', n: 'Kamus', f: viewKamus },
     { id: 'absen', i: '✅', n: 'Absensi', f: viewAbsen },
+    { id: 'kuis', i: '🎮', n: 'Kuis', f: () => viewKuisGuru() },
     { id: 'murid', i: '👥', n: 'Murid', f: viewMuridList },
     { id: 'atur', i: '⚙️', n: 'Atur', f: viewAtur },
   ]);
@@ -495,6 +497,10 @@ async function jalankanMurid() {
   unsub.push(db.collection('nilai').where('sid', '==', ME.sid).onSnapshot(s => { NILAI = ambil(s); segarkan(); }, putus));
   unsub.push(db.collection('hasil').where('sid', '==', ME.sid).onSnapshot(s => { HASIL = ambil(s); segarkan(); }, putus));
   unsub.push(db.collection('progres').doc(ME.sid).onSnapshot(d => { PROG = d.exists ? { [ME.sid]: d.data() } : {}; segarkan(); }, putus));
+  // Kuis bareng yang sedang dibuka guru untuk kelas ini
+  unsub.push(db.collection('kuis').where('kid', '==', KID).where('aktif', '==', true).onSnapshot(s => {
+    KUIS_AKTIF = ambil(s).sort((a, b) => b.t - a.t); banKuis(); if (curTab === 'latihan' && !diKuis && !Q && $('#lMulai')) viewLatihanAwal();
+  }, () => { }));
   pasangNav([
     { id: 'materi', i: '📖', n: 'Materi', f: viewMateri },
     { id: 'kamus', i: '🔤', n: 'Kamus', f: viewKamus },
@@ -943,6 +949,7 @@ function viewLatihanAwal(o) {
   const sumberOpts = [['semua', 'Semua kosakata'], ...(ROLE === 'murid' ? [['belum', 'Kata yang belum hafal']] : []), ...materiTampil().map(m => ['m:' + m.id, m.judul])];
   if (LAT.sumber.startsWith('ids:')) sumberOpts.unshift([LAT.sumber, 'Ulang kata yang salah']);
   say(`<h2>✏️ Latihan</h2>
+    ${ROLE === 'murid' && KUIS_AKTIF[0] ? `<div class="c" style="border-color:var(--p);text-align:center"><b>🎮 Kuis bareng sedang dibuka guru</b><div class="mu">${esc(KUIS_AKTIF[0].judul)}</div><button class="w100" id="lKuis" style="margin-top:8px">Ikut kuis</button></div>` : ''}
     ${ROLE === 'guru' ? '<div class="mu" style="margin-bottom:8px">Mode coba: hasil latihan guru tidak disimpan.</div>' : ''}
     <div class="c">
       <label>Kosakata dari</label><select id="lSum">${sumberOpts.map(([v, n]) => `<option value="${esc(v)}" ${v === LAT.sumber ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
@@ -963,11 +970,12 @@ function viewLatihanAwal(o) {
   $$('#lN button').forEach(b => b.onclick = () => viewLatihanAwal({ n: +b.dataset.n }));
   $$('#lBunyi button').forEach(b => b.onclick = () => { BUNYI = b.dataset.b === '1'; localStorage.setItem('arab-bunyi', BUNYI ? '1' : '0'); viewLatihanAwal(); if (BUNYI) bunyi('benar'); });
   $('#lMulai').onclick = mulaiLatihan;
+  if ($('#lKuis')) $('#lKuis').onclick = () => viewKuisMurid(KUIS_AKTIF[0].id);
 }
 function riwayatLatihanHtml(list, maks, hapus) {
   list = [...list].sort((a, b) => b.t - a.t).slice(0, maks);
   if (!list.length) return '';
-  return `<div class="c"><h2>Latihan terakhir</h2>${list.map(h => `<div class="row" style="cursor:default"><div class="g"><b>${esc(h.sumber || '')}</b><div class="mu">${esc((TIPE[h.mode] || {}).n || h.mode)} · ${fmtWaktu(h.t)}</div></div><b style="font-size:18px">${h.nilai}</b><span class="mu">${h.benar}/${h.total}</span>${hapus ? `<button class="o sm f0 hapusH" data-h="${h.id}" aria-label="Hapus latihan ini">🗑</button>` : ''}</div>`).join('')}</div>`;
+  return `<div class="c"><h2>Latihan terakhir</h2>${list.map(h => `<div class="row" style="cursor:default"><div class="g"><b>${esc(h.sumber || '')}</b><div class="mu">${esc(h.mode === 'kuis' ? '🎮 Kuis bareng' : (TIPE[h.mode] || {}).n || h.mode)} · ${fmtWaktu(h.t)}</div></div><b style="font-size:18px">${h.nilai}</b><span class="mu">${h.benar}/${h.total}</span>${hapus ? `<button class="o sm f0 hapusH" data-h="${h.id}" aria-label="Hapus latihan ini">🗑</button>` : ''}</div>`).join('')}</div>`;
 }
 // Bentuk satu soal pilihan ganda; null bila pilihan pengecohnya kurang
 function buatSoal(w, tipe) {
@@ -1073,6 +1081,295 @@ async function selesaiLatihan() {
     await b.commit();
     if ($('#qSimpan')) $('#qSimpan').textContent = '✓ Hasil tersimpan dan terlihat oleh guru';
   } catch (e) { if ($('#qSimpan')) $('#qSimpan').textContent = 'Hasil belum tersimpan: ' + errTeks(e); }
+}
+
+// =================================================================
+//                    KUIS BARENG (LANGSUNG, BERSAMA)
+// =================================================================
+// kuis/{id}: { kid, judul, soal:[{tanya,q,qAr,opsi,oAr,j,w}], dur, status:'tunggu'|'soal'|'hasil'|'selesai', i, aktif, t, guru }
+// kuis/{id}/jawab/{sid}: { sid, nama, a: { '0': { p: pilihan, d: lama menjawab (ms) } }, t }
+let KUIS = [], KUIS_AKTIF = [], kuisUnsub = [], kuisTimer = null, diKuis = '';
+const WARNA_OPSI = ['#d64545', '#2f6fd6', '#d9a21b', '#1d8a4f'];
+const HURUF_OPSI = ['A', 'B', 'C', 'D'];
+function tutupKuis() {
+  kuisUnsub.forEach(f => { try { f(); } catch (e) { } }); kuisUnsub = [];
+  if (kuisTimer) { clearInterval(kuisTimer); kuisTimer = null; }
+  diKuis = ''; banKuis();
+}
+// Poin: benar = 500 + bonus kecepatan sampai 500
+function poinJawab(k, i, x) {
+  const s = k.soal[i];
+  if (!x || !s || x.p !== s.j) return 0;
+  const dur = (k.dur || 20) * 1000;
+  return 500 + Math.round(500 * Math.max(0, 1 - (x.d || dur) / dur));
+}
+function skorKuis(k, jawab, sampai) {
+  const n = sampai == null ? k.soal.length : sampai;
+  return jawab.map(j => {
+    let poin = 0, benar = 0;
+    for (let i = 0; i < n; i++) { const x = (j.a || {})[i]; const p = poinJawab(k, i, x); poin += p; if (p) benar++; }
+    return { sid: j.sid || j.id, nama: j.nama || (muridById(j.sid || j.id) || {}).nama || '?', poin, benar };
+  }).sort((a, b) => b.poin - a.poin || b.benar - a.benar || a.nama.localeCompare(b.nama, 'id'));
+}
+// Diagram batang sebaran jawaban satu soal
+function diagramOpsi(k, i, jawab, mySid) {
+  const s = k.soal[i], hit = [0, 0, 0, 0];
+  let total = 0;
+  jawab.forEach(j => { const x = (j.a || {})[i]; if (x && x.p >= 0 && x.p < 4) { hit[x.p]++; total++; } });
+  const maks = Math.max(1, ...hit), my = mySid ? ((jawab.find(j => (j.sid || j.id) === mySid) || {}).a || {})[i] : null;
+  return `<div class="kdiag">${s.opsi.map((o, p) => `<div class="kd ${p === s.j ? 'ok' : ''}">
+      <div class="kdl"><span class="kh" style="background:${WARNA_OPSI[p]}">${HURUF_OPSI[p]}</span><span class="${s.oAr ? 'ar' : ''} kdt">${esc(o)}</span>${p === s.j ? ' ✅' : ''}${my && my.p === p ? ' <span class="mu">(pilihan Anda)</span>' : ''}</div>
+      <div class="kdb"><i style="width:${hit[p] / maks * 100}%;background:${WARNA_OPSI[p]}"></i><b>${hit[p]}</b></div></div>`).join('')}</div>
+    <div class="mu" style="text-align:center;margin-top:6px">${total ? Math.round(hit[s.j] / total * 100) : 0}% menjawab benar · ${total} jawaban</div>`;
+}
+function rankingHtml(rank, maks, mySid) {
+  if (!rank.length) return '<div class="empty">Belum ada peserta.</div>';
+  const med = ['🥇', '🥈', '🥉'];
+  return rank.slice(0, maks).map((r, i) => `<div class="row" style="cursor:default${r.sid === mySid ? ';background:var(--sel)' : ''}"><b class="f0" style="width:30px;text-align:center">${med[i] || i + 1}</b><div class="g"><b>${esc(r.nama)}</b></div><span class="mu f0">${r.benar} benar</span><b class="f0" style="min-width:52px;text-align:right">${r.poin}</b></div>`).join('');
+}
+function hasilAkhirHtml(k, jawab, mySid) {
+  const rank = skorKuis(k, jawab), n = k.soal.length, N = rank.length;
+  const rata = N ? Math.round(rank.reduce((a, r) => a + r.benar, 0) / N / n * 100) : 0;
+  const perSoal = k.soal.map((s, i) => { let b = 0, t = 0; jawab.forEach(j => { const x = (j.a || {})[i]; if (x) { t++; if (x.p === s.j) b++; } }); return N ? Math.round(b / N * 100) : 0; });
+  const sulit = perSoal.length ? perSoal.indexOf(Math.min(...perSoal)) : -1;
+  // Sebaran nilai peserta (0–100) dalam 5 kelompok
+  const kel = [0, 0, 0, 0, 0]; rank.forEach(r => { const v = Math.round(r.benar / n * 100); kel[v >= 100 ? 4 : v >= 80 ? 3 : v >= 60 ? 2 : v >= 40 ? 1 : 0]++; });
+  const kelN = ['0–39', '40–59', '60–79', '80–99', '100'], kelW = ['#d64545', '#e07b2e', '#d9a21b', '#5aa34a', '#1d8a4f'], kmax = Math.max(1, ...kel);
+  const saya = mySid ? rank.findIndex(r => r.sid === mySid) : -1;
+  return `${saya >= 0 ? `<div class="c" style="text-align:center"><div class="mu">Hasil Anda</div><div style="font-size:52px;font-weight:800;color:var(--p)">${rank[saya].poin}</div><div>poin · ${rank[saya].benar} dari ${n} benar</div><div style="font-weight:700;margin-top:4px">Peringkat ${saya + 1} dari ${N}</div></div>` : ''}
+    <div class="stats"><div><b>${N}</b><span>Peserta</span></div><div><b>${n}</b><span>Soal</span></div><div><b>${rata}%</b><span>Rata-rata benar</span></div><div><b>${rank[0] ? rank[0].poin : 0}</b><span>Poin tertinggi</span></div></div>
+    <div class="c"><h2>🏆 Peringkat</h2>${rankingHtml(rank, mySid ? 10 : 100, mySid)}</div>
+    <div class="c"><h2>📊 Persentase benar per soal</h2>
+      <div class="kvert">${perSoal.map((v, i) => `<div class="kv" title="Soal ${i + 1}: ${v}%"><span>${v}%</span><i style="height:${Math.max(v, 2)}%;background:${v >= 80 ? '#1d8a4f' : v >= 50 ? '#d9a21b' : '#d64545'}"></i><small>${i + 1}</small></div>`).join('')}</div>
+      ${sulit >= 0 && N ? `<div class="mu" style="margin-top:8px">Soal tersulit: no. ${sulit + 1} (<span class="${k.soal[sulit].qAr ? 'ar' : ''}">${esc(k.soal[sulit].q)}</span>), ${perSoal[sulit]}% benar.</div>` : ''}</div>
+    <div class="c"><h2>📈 Sebaran nilai peserta</h2>${kel.map((v, i) => `<div class="kd"><div class="kdl" style="min-width:64px">${kelN[i]}</div><div class="kdb"><i style="width:${v / kmax * 100}%;background:${kelW[i]}"></i><b>${v}</b></div></div>`).join('')}</div>`;
+}
+function teksHasilKuis(k, jawab) {
+  const rank = skorKuis(k, jawab), n = k.soal.length, N = rank.length;
+  const rata = N ? Math.round(rank.reduce((a, r) => a + r.benar, 0) / N / n * 100) : 0;
+  const med = ['🥇', '🥈', '🥉'];
+  return [`*🎮 Hasil Kuis Bareng*`, `${namaKelas(k.kid)} · ${k.judul}`, fmtWaktu(k.t), '',
+    `👥 ${N} peserta · 📝 ${n} soal · ✅ rata-rata benar ${rata}%`, '',
+    ...rank.map((r, i) => `${med[i] || (i + 1) + '.'} ${r.nama} — ${r.poin} poin (${r.benar}/${n})`), '', 'Baarakallahu fiikum 🤲'].join('\n');
+}
+
+// ---------- GURU: daftar & buat kuis ----------
+let KZ = { kid: '', sumber: 'semua', tipe: 'campur', n: 10, dur: 20 };
+function viewKuisGuru(o) {
+  live = () => viewKuisGuru();
+  if (o) Object.assign(KZ, o);
+  const ks = urutKelas();
+  if (!KZ.kid || !kelasById(KZ.kid)) KZ.kid = AKTIF || (ks[0] || {}).id || '';
+  if (AKTIF && KZ.kid !== AKTIF) KZ.kid = AKTIF;
+  const mats = materiUntuk(KZ.kid);
+  if (KZ.sumber !== 'semua' && !mats.some(m => 'm:' + m.id === KZ.sumber)) KZ.sumber = 'semua';
+  const pool = KZ.sumber === 'semua' ? kataUntuk(KZ.kid) : kataMateri(KZ.sumber.slice(2));
+  const daftar = KUIS.filter(k => !AKTIF || k.kid === AKTIF).sort((a, b) => b.t - a.t);
+  const jalan = daftar.filter(k => k.aktif);
+  say(`<h2>🎮 Kuis Bareng</h2>
+    <div class="mu" style="margin-bottom:8px">Semua peserta menjawab soal yang sama di HP masing-masing, dalam waktu yang sama. Hasilnya tampil sebagai diagram dan angka. Layar ini bisa ditampilkan ke proyektor/TV.</div>
+    ${jalan.map(k => `<div class="c" style="border-color:var(--p)"><b>▶️ Sedang berjalan:</b> ${esc(k.judul)} <span class="mu">· ${esc(namaKelas(k.kid))}</span><button class="w100" data-buka="${k.id}" style="margin-top:8px">Buka layar kuis</button></div>`).join('')}
+    <div class="c"><h2>Buat kuis baru</h2>
+      ${ks.length > 1 && !AKTIF ? `<label>Kelas</label><select id="kzK">${ks.map(k => `<option value="${k.id}" ${k.id === KZ.kid ? 'selected' : ''}>${esc(k.nama)}</option>`).join('')}</select>` : `<div class="mu">Kelas: <b>${esc(namaKelas(KZ.kid))}</b></div>`}
+      <label>Kosakata dari</label><select id="kzS"><option value="semua">Semua kosakata kelas</option>${mats.map(m => `<option value="m:${m.id}" ${'m:' + m.id === KZ.sumber ? 'selected' : ''}>${esc(m.judul)}</option>`).join('')}</select>
+      <div class="mu" style="margin-top:4px">${pool.length} kata</div>
+      <label>Jenis soal</label>
+      <div class="chips" id="kzT">${[['campur', 'Campuran'], ['arti', 'Tebak arti'], ['kata', 'Tebak kata Arab']].map(([v, n]) => `<button data-v="${v}" class="${v === KZ.tipe ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <label>Jumlah soal</label>
+      <div class="chips" id="kzN">${[5, 10, 15, 20].map(n => `<button data-v="${n}" class="${n === KZ.n ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <label>Waktu per soal</label>
+      <div class="chips" id="kzD">${[10, 20, 30, 45].map(n => `<button data-v="${n}" class="${n === KZ.dur ? 'on' : ''}">${n} detik</button>`).join('')}</div>
+      <button class="w100" id="kzBuat" style="margin-top:14px" ${!KZ.kid || pool.length < 4 || KATA.length < 4 ? 'disabled' : ''}>🎮 Buat kuis & buka ruang tunggu</button>
+      ${!KZ.kid ? '<div class="mu" style="margin-top:6px">Buat kelas dulu di ⚙️ Atur.</div>' : pool.length < 4 ? '<div class="mu" style="margin-top:6px">Kosakata di pilihan ini kurang dari 4.</div>' : ''}
+    </div>
+    <div class="c"><h2>Riwayat kuis</h2>${daftar.filter(k => !k.aktif).length ? daftar.filter(k => !k.aktif).slice(0, 30).map(k => `<div class="row" data-buka="${k.id}"><div class="g"><b>${esc(k.judul)}</b><div class="mu">${esc(namaKelas(k.kid))} · ${fmtWaktu(k.t)} · ${(k.soal || []).length} soal</div></div><span class="f0">›</span></div>`).join('') : '<div class="empty">Belum ada kuis.</div>'}</div>`);
+  if ($('#kzK')) $('#kzK').onchange = e => viewKuisGuru({ kid: e.target.value, sumber: 'semua' });
+  $('#kzS').onchange = e => viewKuisGuru({ sumber: e.target.value });
+  $$('#kzT button').forEach(b => b.onclick = () => viewKuisGuru({ tipe: b.dataset.v }));
+  $$('#kzN button').forEach(b => b.onclick = () => viewKuisGuru({ n: +b.dataset.v }));
+  $$('#kzD button').forEach(b => b.onclick = () => viewKuisGuru({ dur: +b.dataset.v }));
+  $$('[data-buka]').forEach(b => b.onclick = () => viewKuisHost(b.dataset.buka));
+  $('#kzBuat').onclick = async () => {
+    const pool2 = acak(KZ.sumber === 'semua' ? kataUntuk(KZ.kid) : kataMateri(KZ.sumber.slice(2)));
+    const soal = [];
+    for (const w of pool2) {
+      if (soal.length >= KZ.n) break;
+      const tipeList = KZ.tipe === 'campur' ? acak(['arti', 'kata']) : [KZ.tipe];
+      for (const t of tipeList) {
+        if (!TIPE[t].ok(w)) continue;
+        const s = buatSoal(w, t); if (!s) continue;
+        soal.push({ tanya: s.tanya, q: s.q, qAr: s.qAr, opsi: s.opsi, oAr: s.oAr, j: s.opsi.indexOf(s.jawab), w: w.id }); break;
+      }
+    }
+    if (soal.length < 1) return toast('Tidak ada soal yang bisa dibuat dari pilihan ini.');
+    const judulK = KZ.sumber === 'semua' ? 'Semua kosakata' : ((MATERI.find(m => 'm:' + m.id === KZ.sumber) || {}).judul || 'Materi');
+    $('#kzBuat').disabled = true;
+    try {
+      // Kuis lama kelas ini yang masih terbuka ditutup dulu
+      const b = fb.db.batch();
+      KUIS.filter(k => k.aktif && k.kid === KZ.kid).forEach(k => b.update(fb.db.collection('kuis').doc(k.id), { aktif: false, status: 'selesai' }));
+      const ref = fb.db.collection('kuis').doc();
+      b.set(ref, { kid: KZ.kid, judul: judulK, soal, dur: KZ.dur, status: 'tunggu', i: 0, aktif: true, t: Date.now(), guru: ME.uid });
+      await b.commit();
+      viewKuisHost(ref.id);
+    } catch (e) { toast('Gagal membuat kuis: ' + errTeks(e)); $('#kzBuat').disabled = false; }
+  };
+}
+
+// ---------- GURU: layar kuis (bisa ditampilkan ke proyektor) ----------
+function viewKuisHost(id) {
+  tutupKuis(); live = null; diKuis = id;
+  let K = null, J = [], otomatis = false;
+  const ref = fb.db.collection('kuis').doc(id);
+  const ubah = d => ref.update(d).catch(e => toast(errTeks(e)));
+  const render = baru => {
+    if (kuisTimer) { clearInterval(kuisTimer); kuisTimer = null; }
+    if (!K) return say('<div class="empty">Memuat kuis…</div>');
+    const n = K.soal.length, kembali = `<button class="o sm" id="kBack">‹ Kuis</button>`;
+    const peserta = J.length;
+    if (K.status === 'tunggu') {
+      say(`${kembali}<div class="c" style="text-align:center"><div class="mu">${esc(namaKelas(K.kid))}</div><h2 style="margin:4px 0">🎮 ${esc(K.judul)}</h2>
+          <div class="mu">${n} soal · ${K.dur} detik per soal</div>
+          <div style="font-size:54px;font-weight:800;color:var(--p);margin-top:10px">${peserta}</div><div>peserta sudah bergabung</div>
+          <div class="mu" style="margin-top:6px">Minta murid membuka aplikasi. Tombol <b>🎮 Ikut kuis</b> muncul otomatis di layar mereka.</div></div>
+        <div class="c"><div class="chips">${J.map(j => `<span class="tag" style="font-size:14px;padding:4px 10px">${esc(j.nama || '')}</span>`).join('') || '<span class="mu">Menunggu peserta…</span>'}</div></div>
+        <button class="w100" id="kMulai" ${peserta ? '' : 'disabled'}>▶️ Mulai kuis</button>
+        <button class="o w100" id="kBatal" style="margin-top:8px">Batalkan kuis</button>`);
+      $('#kMulai').onclick = () => { otomatis = false; ubah({ status: 'soal', i: 0, mulai: Date.now() }); };
+      $('#kBatal').onclick = async () => { if (!confirm('Batalkan dan hapus kuis ini?')) return; await hapusKuis(id); viewKuisGuru(); };
+    } else if (K.status === 'soal') {
+      const s = K.soal[K.i], sudah = J.filter(j => (j.a || {})[K.i]).length;
+      const sisa = () => Math.max(0, Math.ceil(((K.mulai || Date.now()) + K.dur * 1000 - Date.now()) / 1000));
+      say(`<div class="r" style="align-items:center;margin-bottom:8px"><div class="bar"><i style="width:${K.i / n * 100}%"></i></div><span class="f0 mu">Soal ${K.i + 1}/${n}</span></div>
+        <div class="soal"><div class="mu">${esc(s.tanya)}</div><div class="${s.qAr ? 'q ar' : 'ql'}">${esc(s.q)}</div></div>
+        <div class="kopsi">${s.opsi.map((o, p) => `<div style="background:${WARNA_OPSI[p]}"><span>${HURUF_OPSI[p]}</span><span class="${s.oAr ? 'ar' : ''}">${esc(o)}</span></div>`).join('')}</div>
+        <div class="stats" style="margin-top:10px"><div><b id="kSisa">${sisa()}</b><span>detik tersisa</span></div><div><b>${sudah}/${peserta}</b><span>sudah menjawab</span></div></div>
+        <button class="w100" id="kBuka">⏭ Tampilkan jawaban</button>`);
+      $('#kBuka').onclick = () => ubah({ status: 'hasil' });
+      const cek = () => {
+        const t = sisa(); if ($('#kSisa')) $('#kSisa').textContent = t;
+        if (!otomatis && (t <= 0 || (peserta && sudah >= peserta))) { otomatis = true; ubah({ status: 'hasil' }); }
+      };
+      cek(); kuisTimer = setInterval(cek, 500);
+    } else if (K.status === 'hasil') {
+      const s = K.soal[K.i], akhir = K.i + 1 >= n;
+      say(`<div class="r" style="align-items:center;margin-bottom:8px"><div class="bar"><i style="width:${(K.i + 1) / n * 100}%"></i></div><span class="f0 mu">Soal ${K.i + 1}/${n}</span></div>
+        <div class="soal" style="padding:6px"><div class="mu">${esc(s.tanya)}</div><div class="${s.qAr ? 'q ar' : 'ql'}" style="${s.qAr ? 'font-size:32px' : ''}">${esc(s.q)}</div></div>
+        <div class="c">${diagramOpsi(K, K.i, J)}</div>
+        <div class="c"><h2>🏆 Sementara</h2>${rankingHtml(skorKuis(K, J, K.i + 1), 5)}</div>
+        <button class="w100" id="kLanjut">${akhir ? '🏁 Lihat hasil akhir' : 'Soal berikutnya →'}</button>`);
+      $('#kLanjut').onclick = () => { otomatis = false; ubah(akhir ? { status: 'selesai', aktif: false } : { status: 'soal', i: K.i + 1, mulai: Date.now() }); };
+      if (baru) bunyi('benar');
+    } else {
+      say(`${kembali}<div class="c" style="text-align:center"><div class="mu">${esc(namaKelas(K.kid))} · ${fmtWaktu(K.t)}</div><h2 style="margin:4px 0">🏁 ${esc(K.judul)}</h2></div>
+        ${hasilAkhirHtml(K, J)}
+        <button class="w100" id="kWA" style="background:#1d7a46">📲 Bagikan hasil ke WhatsApp</button>
+        <button class="o w100" id="kHapus" style="margin-top:8px">🗑 Hapus kuis ini</button>`);
+      $('#kWA').onclick = () => bukaWA(teksHasilKuis(K, J));
+      $('#kHapus').onclick = async () => { if (!confirm('Hapus kuis ini beserta semua jawabannya?')) return; await hapusKuis(id); viewKuisGuru(); };
+    }
+    if ($('#kBack')) $('#kBack').onclick = () => { tutupKuis(); viewKuisGuru(); };
+  };
+  let lastKey = '';
+  const segar = () => { const key = K ? K.status + K.i : ''; if (key !== lastKey) { lastKey = key; render(true); return; } if (K && K.status !== 'selesai') render(false); };
+  kuisUnsub.push(ref.onSnapshot(d => { K = d.exists ? Object.assign({ id: d.id }, d.data()) : null; if (!K) { tutupKuis(); return viewKuisGuru(); } segar(); }, e => toast(errTeks(e))));
+  kuisUnsub.push(ref.collection('jawab').onSnapshot(s => { J = s.docs.map(d => Object.assign({ id: d.id }, d.data())); segar(); }, e => toast(errTeks(e))));
+  render();
+}
+async function hapusKuis(id) {
+  try {
+    const ref = fb.db.collection('kuis').doc(id), s = await ref.collection('jawab').get();
+    await hapusDocs(s.docs.map(d => d.ref || ref.collection('jawab').doc(d.id)));
+    await ref.delete();
+    toast('Kuis dihapus');
+  } catch (e) { toast('Gagal menghapus: ' + errTeks(e)); }
+}
+
+// ---------- MURID ----------
+function banKuis() {
+  let el = $('#kBan');
+  const k = ROLE === 'murid' && !diKuis && $('#nav').style.display !== 'none' ? KUIS_AKTIF[0] : null;
+  if (!k) { if (el) el.style.display = 'none'; return; }
+  if (!el) { el = document.createElement('button'); el.id = 'kBan'; document.body.appendChild(el); }
+  el.innerHTML = `🎮 Kuis bareng dimulai! <b>Ikut sekarang ›</b>`;
+  el.style.display = 'block';
+  el.onclick = () => viewKuisMurid(k.id);
+}
+function viewKuisMurid(id) {
+  tutupKuis(); live = null; diKuis = id; banKuis();
+  $$('#navIn button').forEach(b => b.classList.remove('on'));
+  let K = null, J = [], lihat = -1, lihatT = 0, kirim = false, simpanHasil = false;
+  const ref = fb.db.collection('kuis').doc(id), saya = ref.collection('jawab').doc(ME.sid);
+  const m = muridById(ME.sid);
+  saya.get().then(d => d.exists ? null : saya.set({ sid: ME.sid, nama: m ? m.nama : '', t: Date.now(), a: {} })).catch(e => toast('Gagal bergabung: ' + errTeks(e)));
+  const keluar = () => { tutupKuis(); keTab(curTab || 'materi'); };
+  const render = () => {
+    if (kuisTimer) { clearInterval(kuisTimer); kuisTimer = null; }
+    if (!K) return say('<div class="empty">Memuat kuis…</div>');
+    const n = K.soal.length, aku = J.find(j => (j.sid || j.id) === ME.sid) || { a: {} };
+    const tutup = `<button class="o sm" id="kKeluar">‹ Keluar</button>`;
+    if (K.status === 'tunggu') {
+      say(`${tutup}<div class="c" style="text-align:center;padding:24px 12px"><div style="font-size:48px">🎮</div><h2>${esc(K.judul)}</h2>
+        <div class="mu">${n} soal · ${K.dur} detik per soal</div>
+        <div style="margin-top:14px;font-weight:700">✓ Anda sudah bergabung</div><div class="mu">Menunggu guru memulai kuis… (${J.length} peserta)</div></div>`);
+    } else if (K.status === 'soal') {
+      const s = K.soal[K.i], x = (aku.a || {})[K.i];
+      if (lihat !== K.i) { lihat = K.i; lihatT = Date.now(); kirim = false; }
+      const sisa = () => Math.max(0, Math.ceil((lihatT + K.dur * 1000 - Date.now()) / 1000));
+      if (x || kirim) {
+        say(`<div class="c" style="text-align:center;padding:28px 12px"><div style="font-size:44px">📨</div><h2>Jawaban terkirim</h2><div class="mu">Soal ${K.i + 1}/${n}. Tunggu semua teman menjawab…</div></div>`);
+      } else {
+        say(`<div class="r" style="align-items:center;margin-bottom:8px"><div class="bar"><i style="width:${K.i / n * 100}%"></i></div><span class="f0 mu">${K.i + 1}/${n}</span><b class="f0" id="kSisa" style="min-width:34px;text-align:right">${sisa()}</b></div>
+          <div class="soal"><div class="mu">${esc(s.tanya)}</div><div class="${s.qAr ? 'q ar' : 'ql'}">${esc(s.q)}</div></div>
+          <div class="kopsi pilih" id="kOpsi">${s.opsi.map((o, p) => `<button data-p="${p}" style="background:${WARNA_OPSI[p]}"><span>${HURUF_OPSI[p]}</span><span class="${s.oAr ? 'ar' : ''}">${esc(o)}</span></button>`).join('')}</div>`);
+        $$('#kOpsi button').forEach(b => b.onclick = () => {
+          if (kirim || sisa() <= 0) return;
+          kirim = true; const p = +b.dataset.p, d = Math.min(Date.now() - lihatT, K.dur * 1000);
+          saya.set({ a: { [K.i]: { p, d } } }, { merge: true }).catch(e => { kirim = false; toast('Jawaban gagal terkirim: ' + errTeks(e)); render(); });
+          render();
+        });
+        kuisTimer = setInterval(() => {
+          const t = sisa(); if ($('#kSisa')) $('#kSisa').textContent = t;
+          if (t <= 0) { clearInterval(kuisTimer); kuisTimer = null; say(`<div class="c" style="text-align:center;padding:28px 12px"><div style="font-size:44px">⏰</div><h2>Waktu habis</h2><div class="mu">Tunggu jawaban ditampilkan…</div></div>`); }
+        }, 300);
+      }
+    } else if (K.status === 'hasil') {
+      const s = K.soal[K.i], x = (aku.a || {})[K.i], p = poinJawab(K, K.i, x);
+      const rank = skorKuis(K, J, K.i + 1), ke = rank.findIndex(r => r.sid === ME.sid);
+      say(`<div class="c" style="text-align:center;background:${p ? 'var(--okb)' : 'var(--rdb)'}"><div style="font-size:40px">${p ? '✅' : x ? '❌' : '⏰'}</div>
+          <h2 style="margin:2px 0">${p ? 'Benar! +' + p + ' poin' : x ? 'Kurang tepat' : 'Tidak menjawab'}</h2>
+          <div class="mu">Total ${ke >= 0 ? rank[ke].poin : 0} poin · peringkat ${ke + 1} dari ${rank.length}</div></div>
+        <div class="soal" style="padding:6px"><div class="mu">${esc(s.tanya)}</div><div class="${s.qAr ? 'q ar' : 'ql'}" style="${s.qAr ? 'font-size:32px' : ''}">${esc(s.q)}</div></div>
+        <div class="c">${diagramOpsi(K, K.i, J, ME.sid)}</div>
+        <div class="mu" style="text-align:center">Tunggu soal berikutnya…</div>`);
+      if (lihat !== 'h' + K.i) { lihat = 'h' + K.i; bunyi(p ? 'benar' : 'salah'); }
+    } else {
+      say(`${tutup}<div class="c" style="text-align:center"><h2 style="margin:4px 0">🏁 ${esc(K.judul)}</h2><div class="mu">Kuis selesai</div></div>${hasilAkhirHtml(K, J, ME.sid)}
+        <button class="o w100" id="kKeluar2">Kembali</button>`);
+      $('#kKeluar2').onclick = keluar;
+      if (lihat !== 'akhir') { lihat = 'akhir'; bunyi('selesai'); }
+      // Simpan ke riwayat latihan murid (sekali per kuis)
+      const kunci = 'arab-kuis-' + id;
+      if (!simpanHasil && !localStorage.getItem(kunci) && Object.keys(aku.a || {}).length) {
+        simpanHasil = true;
+        const benar = K.soal.filter((s, i) => ((aku.a || {})[i] || {}).p === s.j).length;
+        const salah = [...new Set(K.soal.filter((s, i) => ((aku.a || {})[i] || {}).p !== s.j).map(s => s.w).filter(Boolean))].slice(0, 100);
+        fb.db.collection('hasil').doc().set({ sid: ME.sid, uid: ME.uid, t: Date.now(), mode: 'kuis', sumber: K.judul, benar, total: n, nilai: Math.round(benar / n * 100), salah })
+          .then(() => localStorage.setItem(kunci, '1')).catch(() => { });
+      }
+    }
+    if ($('#kKeluar')) $('#kKeluar').onclick = keluar;
+  };
+  let lastKey = '';
+  const segar = () => {
+    const key = K ? K.status + K.i : '';
+    // Saat soal berjalan, layar tidak digambar ulang tiap ada teman menjawab
+    if (key === lastKey && K && K.status === 'soal') return;
+    lastKey = key; render();
+  };
+  kuisUnsub.push(ref.onSnapshot(d => { K = d.exists ? Object.assign({ id: d.id }, d.data()) : null; if (!K) { toast('Kuis ditutup guru'); return keluar(); } segar(); }, e => { toast(errTeks(e)); keluar(); }));
+  kuisUnsub.push(ref.collection('jawab').onSnapshot(s => { J = s.docs.map(d => Object.assign({ id: d.id }, d.data())); if (K && K.status !== 'soal') render(); else if (K && K.status === 'soal' && kirim) render(); }, () => { }));
+  render();
 }
 
 // =================================================================

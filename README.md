@@ -107,6 +107,15 @@ Video bisa diubah (✏️) atau dilepas dari materi (🗑); video di YouTube tid
 
 Sebuah kata dianggap **sudah hafal** setelah dijawab benar minimal 2 kali dan jawaban terakhirnya benar.
 
+### Kuis bareng (🎮 Kuis)
+1. Guru membuka **🎮 Kuis**, memilih kosakata (semua atau satu materi), jenis soal, jumlah soal, dan waktu per soal, lalu menekan **Buat kuis**.
+2. Murid yang membuka aplikasi melihat tombol **🎮 Ikut kuis** dan masuk ke ruang tunggu. Guru melihat jumlah dan nama peserta.
+3. Guru menekan **Mulai**. Setiap soal tampil di layar guru (bisa diproyeksikan) dan di HP murid. Jawaban dibuka otomatis saat waktu habis atau semua sudah menjawab, lengkap dengan diagram sebaran jawaban.
+4. Di akhir, tampil peringkat, poin, rata-rata benar, diagram persentase benar per soal, dan sebaran nilai. Hasil bisa dibagikan ke WhatsApp. Hasil tiap murid juga masuk ke riwayat latihannya.
+5. Poin: jawaban benar 500 poin ditambah bonus kecepatan sampai 500 poin.
+
+Fitur ini memakai aturan baru di `firestore.rules`, jadi aturan Firestore harus dipublikasikan ulang.
+
 ## Batas paket gratis Firebase
 
 Aplikasi ini hanya menyimpan teks (tanpa foto/audio), jadi untuk satu kelas pemakaian biasanya jauh di bawah batas gratis (50.000 baca dan 20.000 tulis per hari, 1 GB data). Bila batas terlampaui, Firebase berhenti sementara hingga hari berikutnya. Tidak ada tagihan selama memakai paket Spark.

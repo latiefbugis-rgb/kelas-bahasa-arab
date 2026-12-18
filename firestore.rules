@@ -117,6 +117,38 @@ service cloud.firestore {
       allow delete: if isGuru();
     }
 
+    // Kuis bareng: dibuat & dijalankan guru; murid kelas itu ikut menjawab
+    function kidSaya() { return get(/databases/$(database)/documents/kode/$(akses().kode)).data.kid; }
+    match /kuis/{id} {
+      allow read: if isGuru() || isMurid();
+      allow write: if isGuru();
+      // Jawaban murid: satu dokumen per murid; hanya soal yang sedang berjalan, tidak bisa diubah
+      match /jawab/{sid} {
+        allow read: if isGuru() || isMurid();
+        allow delete: if isGuru();
+        allow create: if isMurid() && sid == sidSaya()
+          && get(/databases/$(database)/documents/kuis/$(id)).data.kid == kidSaya()
+          && request.resource.data.keys().hasOnly(['sid', 'nama', 'a', 't'])
+          && request.resource.data.sid == sid
+          && request.resource.data.a is map && request.resource.data.a.size() == 0
+          && get(/databases/$(database)/documents/kuis/$(id)).data.status in ['tunggu', 'soal', 'hasil'];
+        allow update: if isMurid() && sid == sidSaya()
+          && request.resource.data.keys().hasOnly(['sid', 'nama', 'a', 't'])
+          && request.resource.data.sid == resource.data.sid
+          && request.resource.data.nama == resource.data.nama
+          && jawabSah(get(/databases/$(database)/documents/kuis/$(id)).data);
+      }
+    }
+    function jawabSah(k) {
+      let i = string(k.i);
+      return k.status == 'soal'
+        && !(i in resource.data.a)
+        && request.resource.data.a.diff(resource.data.a).affectedKeys().hasOnly([i])
+        && request.resource.data.a[i].keys().hasOnly(['p', 'd'])
+        && request.resource.data.a[i].p is int && request.resource.data.a[i].p >= 0 && request.resource.data.a[i].p <= 3
+        && request.resource.data.a[i].d is int && request.resource.data.a[i].d >= 0;
+    }
+
     // Kemajuan hafalan per kata, satu dokumen per murid
     match /progres/{sid} {
       allow read: if isGuru() || (isMurid() && sid == sidSaya());
