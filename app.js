@@ -253,7 +253,34 @@ const kodeOk = k => /^[A-Za-z0-9_-]{4,40}$/.test(k);
 async function hapusDocs(refs) { for (let i = 0; i < refs.length; i += 400) { const b = fb.db.batch(); refs.slice(i, i + 400).forEach(r => b.delete(r)); await b.commit(); } }
 function segarkan() {
   if (ROLE === 'murid' && ME.sid && live) { const m = muridById(ME.sid); if (m && kelasById(m.kelas) && !statusBayar(m).boleh) return viewKunci(m); }
-  if (live) live();
+  // Data diperbarui: gambar ulang tanpa melompat ke atas halaman
+  if (live) { const y = window.scrollY; live(); if (y) window.scrollTo(0, y); }
+}
+// ---------- ingat posisi terakhir (tab, halaman, latihan, gulir) ----------
+// HP sering menutup aplikasi di latar belakang; saat dibuka lagi, pengguna kembali ke tempat semula.
+let POS = null, posT = null;
+function simpanPos() { try { if (POS) localStorage.setItem('arab-posisi', JSON.stringify(POS)); } catch (e) { } }
+function ingat(v, id, q) {
+  if (!ROLE) return;
+  const sama = POS && POS.role === ROLE && POS.tab === curTab && POS.v === (v || null) && POS.id === (id || null);
+  POS = { role: ROLE, tab: curTab, v: v || null, id: id || null, q: q || null, y: sama ? POS.y : 0, t: Date.now() };
+  simpanPos();
+}
+window.addEventListener('scroll', () => { if (!POS) return; clearTimeout(posT); posT = setTimeout(() => { POS.y = Math.round(window.scrollY); POS.t = Date.now(); simpanPos(); }, 250); }, { passive: true });
+document.addEventListener('visibilitychange', () => { if (document.hidden && POS) { POS.y = Math.round(window.scrollY); POS.t = Date.now(); simpanPos(); } });
+let sudahSentuh = false;
+['touchstart', 'wheel', 'keydown'].forEach(e => window.addEventListener(e, () => { sudahSentuh = true; }, { passive: true }));
+function pulihkan() {
+  let p = null; try { p = JSON.parse(localStorage.getItem('arab-posisi') || 'null'); } catch (e) { }
+  if (!p || p.role !== ROLE || Date.now() - (p.t || 0) > 12 * 3600e3 || !TABS.some(t => t.id === p.tab)) return keTab(TABS[0].id);
+  keTab(p.tab);
+  if (p.v === 'materi' && p.id) viewMateriDetail(p.id);
+  else if (p.v === 'murid' && p.id) { let n = 0; const coba = () => { if (curTab !== 'murid' || live !== viewMuridList) return; if (muridById(p.id)) return viewMuridDetail(p.id); if (n++ < 30) setTimeout(coba, 200); }; coba(); }
+  else if (p.v === 'kuisH' && p.id) viewKuisHost(p.id);
+  else if (p.v === 'kuisM' && p.id) viewKuisMurid(p.id);
+  else if (p.v === 'lat' && p.q && p.q.soal && p.q.i < p.q.soal.length) { Q = p.q; tampilSoal(); }
+  // Kembalikan posisi gulir setelah data selesai dimuat
+  if (p.y > 0) { sudahSentuh = false; POS.y = p.y; [150, 500, 1000, 1800, 3000].forEach(ms => setTimeout(() => { if (!sudahSentuh && document.body.scrollHeight > p.y) window.scrollTo(0, p.y); }, ms)); }
 }
 function stopAll() { unsub.forEach(f => { try { f(); } catch (e) { } }); unsub = []; KUIS_AKTIF = []; tutupKuis(); }
 
@@ -267,7 +294,7 @@ function pasangNav(tabs) {
 }
 function keTab(id) {
   const t = TABS.find(x => x.id === id) || TABS[0];
-  curTab = t.id; live = null; tutupSheet(); stopSuara(); tutupKuis();
+  curTab = t.id; live = null; tutupSheet(); stopSuara(); tutupKuis(); ingat();
   $$('#navIn button').forEach(b => b.classList.toggle('on', b.dataset.t === t.id));
   t.f();
 }
@@ -414,6 +441,7 @@ async function cekGuru(u) {
   $('#x').onclick = keluar;
 }
 function keluar() {
+  POS = null; try { localStorage.removeItem('arab-posisi'); } catch (e) { }
   stopAll(); ROLE = null; ME = {}; live = null; KID = ''; $('#hdr').innerHTML = '';
   MURID = []; MATERI = []; KATA = []; ABSEN = []; NILAI = []; HASIL = []; PROG = {}; KELAS = [];
   $('#nav').style.display = 'none'; tutupSheet();
@@ -470,7 +498,7 @@ function mulaiGuru(u, admin) {
     { id: 'murid', i: '👥', n: 'Murid', f: viewMuridList },
     { id: 'atur', i: '⚙️', n: 'Atur', f: viewAtur },
   ]);
-  keTab('materi');
+  pulihkan();
 }
 async function jalankanMurid() {
   stopAll();
@@ -507,14 +535,14 @@ async function jalankanMurid() {
     { id: 'latihan', i: '✏️', n: 'Latihan', f: () => viewLatihanAwal() },
     { id: 'progres', i: '📈', n: 'Progres', f: viewProgresSaya },
   ]);
-  keTab('materi');
+  pulihkan();
 }
 
 // =================================================================
 //                              MATERI
 // =================================================================
 function viewMateri() {
-  live = viewMateri;
+  live = viewMateri; ingat();
   const list = materiTampil(), semuaK = ROLE === 'guru' && !AKTIF && KELAS.length > 1;
   // Guru: beri tahu bila ada materi yang tidak tampil karena pilihan kelas, atau materi tanpa kelas
   const tersembunyi = ROLE === 'guru' && AKTIF ? MATERI.length - list.length : 0;
@@ -583,7 +611,7 @@ async function simpanUrutMateri(ids) {
   } catch (e) { toast(errTeks(e)); }
 }
 function viewMateriDetail(id) {
-  live = () => viewMateriDetail(id);
+  live = () => viewMateriDetail(id); ingat('materi', id);
   const m = MATERI.find(x => x.id === id);
   // Materi baru mungkin belum sampai dari database: tunggu sebentar
   if (!m) { say('<button class="o sm" id="back">‹ Daftar materi</button><div class="empty">Memuat materi…</div>'); $('#back').onclick = () => { live = viewMateri; viewMateri(); }; return; }
@@ -941,7 +969,7 @@ function bunyi(jenis) {
   } catch (e) { }
 }
 function viewLatihanAwal(o) {
-  live = null; Q = null;
+  live = null; Q = null; ingat();
   if (o) Object.assign(LAT, o);
   const pool = kumpulanKata(LAT.sumber);
   const tipeOk = Object.keys(TIPE).filter(t => !TIPE[t].ok || pool.filter(TIPE[t].ok).length >= 4 && KATA.filter(TIPE[t].ok).length >= 4);
@@ -1019,7 +1047,7 @@ function infoKataHtml(w) {
   return `<div class="c" style="margin-top:10px;text-align:center"><span class="ar" style="font-size:28px">${esc(tampilKata(w))}</span> ${tombolUcap(tampilKata(w))}<div class="mu">${bag.join(' · ')}</div></div>`;
 }
 function tampilSoal() {
-  live = null;
+  live = null; ingat('lat', null, Q);
   const s = Q.soal[Q.i], n = Q.soal.length;
   const atas = `<div class="r" style="align-items:center;margin-bottom:8px"><div class="bar"><i style="width:${Q.i / n * 100}%"></i></div><span class="f0 mu">${Q.i + 1}/${n}</span><button class="o sm f0" id="qStop">Berhenti</button></div>`;
   if (s.tipe === 'kartu') {
@@ -1054,6 +1082,7 @@ function jawabSoal(benar) {
   if (Q.i < Q.soal.length) tampilSoal(); else selesaiLatihan();
 }
 async function selesaiLatihan() {
+  ingat();
   const total = Q.jawab.length, benar = Q.jawab.filter(j => j.ok).length, nilai = Math.round(benar / total * 100);
   const salah = [...new Set(Q.jawab.filter(j => !j.ok).map(j => j.id))];
   setTimeout(() => bunyi('selesai'), 350);
@@ -1156,7 +1185,7 @@ function teksHasilKuis(k, jawab) {
 // ---------- GURU: daftar & buat kuis ----------
 let KZ = { kid: '', sumber: 'semua', tipe: 'campur', n: 10, dur: 20 };
 function viewKuisGuru(o) {
-  live = () => viewKuisGuru();
+  live = () => viewKuisGuru(); ingat();
   if (o) Object.assign(KZ, o);
   const ks = urutKelas();
   if (!KZ.kid || !kelasById(KZ.kid)) KZ.kid = AKTIF || (ks[0] || {}).id || '';
@@ -1218,7 +1247,7 @@ function viewKuisGuru(o) {
 
 // ---------- GURU: layar kuis (bisa ditampilkan ke proyektor) ----------
 function viewKuisHost(id) {
-  tutupKuis(); live = null; diKuis = id;
+  tutupKuis(); live = null; diKuis = id; ingat('kuisH', id);
   let K = null, J = [], otomatis = false;
   const ref = fb.db.collection('kuis').doc(id);
   const ubah = d => ref.update(d).catch(e => toast(errTeks(e)));
@@ -1296,7 +1325,7 @@ function banKuis() {
   el.onclick = () => viewKuisMurid(k.id);
 }
 function viewKuisMurid(id) {
-  tutupKuis(); live = null; diKuis = id; banKuis();
+  tutupKuis(); live = null; diKuis = id; banKuis(); ingat('kuisM', id);
   $$('#navIn button').forEach(b => b.classList.remove('on'));
   let K = null, J = [], lihat = -1, lihatT = 0, kirim = false, simpanHasil = false;
   const ref = fb.db.collection('kuis').doc(id), saya = ref.collection('jawab').doc(ME.sid);
@@ -1547,7 +1576,7 @@ function viewProgresSaya() {
 
 // ---------- daftar murid (guru) ----------
 function viewMuridList() {
-  live = viewMuridList;
+  live = viewMuridList; ingat();
   const ms = muridTampil(), semuaK = !AKTIF && KELAS.length > 1;
   say(`<div class="r" style="margin-bottom:10px"><button id="mTambah">+ Tambah murid</button></div>
     ${(AKTIF ? [AKTIF] : urutKelas().map(k => k.id)).map(ringkasBayarHtml).join('')}
@@ -1571,7 +1600,7 @@ function viewMuridList() {
   };
 }
 function viewMuridDetail(sid) {
-  live = () => viewMuridDetail(sid);
+  live = () => viewMuridDetail(sid); ingat('murid', sid);
   const m = muridById(sid); if (!m) return viewMuridList();
   say(`<button class="o sm" id="back">‹ Daftar murid</button>
     <h2 style="margin-top:10px">${esc(m.nama)}</h2><div class="mu" style="margin:-4px 0 8px">${esc(namaKelas(m.kelas) || 'Belum ada kelas')}</div>${kartuBayarHtml(m)}${progresHtml(sid)}
