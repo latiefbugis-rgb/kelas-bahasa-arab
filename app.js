@@ -667,7 +667,7 @@ function viewMateriDetail(id) {
   say(`<button class="o sm" id="back">‹ Daftar materi</button>
     <h2 dir="auto" style="margin-top:10px">${esc(m.judul || 'Tanpa judul')}</h2>
     ${ROLE === 'guru' ? `<div class="r" style="margin-bottom:10px"><button class="o sm" id="mEdit">✏️ Ubah</button><button class="o sm" id="mTambah">📷 Tambah dari foto</button></div>` : ''}
-    <div class="mu" style="margin-bottom:4px">🔊 Ketuk kalimat Arab untuk mendengar pengucapannya. Kata <span class="kw" style="cursor:default">bergaris bawah</span> ada di kamus: ketuk untuk membuka artinya.</div>
+    <div class="mu" style="margin-bottom:4px">🔊 Ketuk kalimat Arab untuk mendengar pengucapannya. Ketuk sebuah kata untuk membuka artinya di kamus.</div>
     <div class="c isi">${renderIsi(m.isi)}</div>${infoSuaraHtml()}
     ${videoMateri(m).length || ROLE === 'guru' ? `<div class="c"><h2>🎬 Video (${videoMateri(m).length})</h2>
       <div id="mVid">${videoMateri(m).map(videoHtml).join('') || '<div class="mu">Belum ada video untuk materi ini.</div>'}</div>
