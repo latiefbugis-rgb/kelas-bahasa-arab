@@ -107,6 +107,9 @@ Video bisa diubah (✏️) atau dilepas dari materi (🗑); video di YouTube tid
 
 Sebuah kata dianggap **sudah hafal** setelah dijawab benar minimal 2 kali dan jawaban terakhirnya benar.
 
+### Struktur (🧩) di setiap materi
+Setiap materi punya bagian **🧩 Struktur** untuk kaidah tata bahasa dan pola kalimat, dengan contoh dari materi. Guru membuka materi, lalu mengetuk **+ Tambah struktur**. Tombol **📋 Salin perintah** sudah memuat teks materi, jadi cukup ditempel ke Claude. Setelah itu, tempel jawaban Claude dan simpan. Materi yang dibuat dari foto juga otomatis mendapat bagian struktur.
+
 ### Kuis bareng (🎮 Kuis)
 1. Guru membuka **🎮 Kuis**, memilih kosakata (semua atau satu materi), jenis soal, jumlah soal, dan waktu per soal, lalu menekan **Buat kuis**.
 2. Murid yang membuka aplikasi melihat tombol **🎮 Ikut kuis** dan masuk ke ruang tunggu. Guru melihat jumlah dan nama peserta.

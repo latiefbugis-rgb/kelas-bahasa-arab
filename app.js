@@ -181,13 +181,28 @@ function rapikanKata(r) {
   return w;
 }
 
+// Aturan menulis bagian Struktur (dipakai di perintah foto dan perintah struktur)
+const ATURAN_STRUKTUR = `- Pilih 2–5 struktur (qawa'id / pola kalimat) terpenting yang BENAR-BENAR muncul di materi, untuk murid pemula. Misalnya: isim isyarah, dhamir, idhafah, na'at-man'ut, mubtada'-khabar, fi'il madhi/mudhari'/amr, huruf jarr, kata tanya, harf nashb/jazm, dan sejenisnya.
+- Untuk setiap struktur tulis: baris judul diawali "# " (nama Arab berharakat + nama Indonesia), lalu penjelasan singkat bahasa Indonesia (1–3 kalimat), lalu pola/rumusnya sebagai butir diawali "- ", lalu 2–4 contoh kalimat dari materi.
+- Setiap contoh kalimat Arab ditulis berharakat lengkap pada barisnya sendiri, dan tepat di bawahnya terjemahan bahasa Indonesia diawali "> ".
+- Tebalkan kata yang menunjukkan struktur itu dengan **...** (misalnya **هٰذَا** كِتَابٌ).
+- Jangan menulis struktur yang tidak ada di materi, dan jangan menambahkan latihan.`;
+const PROMPT_STRUKTUR = isi => `Saya guru bahasa Arab. Berikut teks materi pelajaran yang sudah dipelajari murid. Tolong buatkan bagian STRUKTUR (kaidah tata bahasa dan pola kalimat) dari materi ini.
+
+Aturan:
+${ATURAN_STRUKTUR}
+
+Balas HANYA dengan teks bagian struktur di dalam satu blok kode (\`\`\`), tanpa penjelasan lain.
+
+TEKS MATERI:
+${isi}`;
 // Perintah untuk Claude: membaca foto materi lalu menjawab dalam format yang dipahami aplikasi
 const PROMPT_FOTO = `Saya guru bahasa Arab. Terlampir foto halaman materi pelajaran (bisa lebih dari satu foto; gabungkan sesuai urutan). Tolong:
 1. Tulis ulang seluruh isi materi di foto secara rapi dan lengkap, sesuai urutan aslinya.
 2. Kumpulkan semua kosakata (mufradat) bahasa Arab dari materi itu yang perlu dihafal murid.
 
 Balas HANYA dengan satu blok kode JSON, tanpa penjelasan lain, berbentuk:
-{"judul":"","materi":"","kosakata":[{"kata":"","jenis":"isim|fiil|harf","lain":"","mashdar":"","amr":"","jarr":"","arti":""}]}
+{"judul":"","materi":"","struktur":"","kosakata":[{"kata":"","jenis":"isim|fiil|harf","lain":"","mashdar":"","amr":"","jarr":"","arti":""}]}
 
 Aturan "judul": judul singkat materi, sesuai judul di foto bila ada.
 
@@ -196,6 +211,9 @@ Aturan "materi":
 - Tepat di bawah setiap kalimat atau baris Arab, tulis terjemahan bahasa Indonesianya pada baris tersendiri yang diawali "> ".
 - Gunakan "# " di awal baris untuk judul bagian, "- " untuk butir daftar, dan baris kosong di antara paragraf. Di dalam JSON, baris baru ditulis sebagai \\n.
 - Penjelasan berbahasa Indonesia di foto ditulis apa adanya. Jangan menambahkan isi yang tidak ada di foto, kecuali terjemahan.
+
+Aturan "struktur" (kaidah tata bahasa dan pola kalimat yang muncul di materi; di dalam JSON, baris baru ditulis sebagai \\n):
+${ATURAN_STRUKTUR}
 
 Aturan "kosakata":
 - Masukkan setiap isim, fi'il, dan harf penting dari materi; jangan memasukkan kata yang sama dua kali, dan jangan memasukkan nama orang atau tempat.
@@ -206,6 +224,27 @@ Aturan "kosakata":
 - Jika harf: "kata" = huruf itu berharakat, kolom lain kosong kecuali "arti".
 - "arti" = arti bahasa Indonesia yang ringkas sesuai pemakaiannya di materi (boleh beberapa arti dipisah koma).`;
 
+// ---------- isi bagian Struktur sebuah materi ----------
+function formStruktur(m) {
+  bukaSheet(`<h2>🧩 Struktur: ${esc(m.judul || '')}</h2>
+    <div class="step"><b>1</b><div class="g">Salin perintah untuk Claude. Teks materi ini sudah ikut di dalamnya.<br><button class="sm" id="sSalin" style="margin-top:6px">📋 Salin perintah</button></div></div>
+    <div class="step"><b>2</b><div class="g">Buka aplikasi Claude, <b>tempel</b>, lalu kirim. Salin jawabannya dan tempel di bawah.<br><a class="btn o sm" href="https://claude.ai/new" target="_blank" rel="noopener" style="margin-top:6px">Buka Claude ↗</a></div></div>
+    <label>Isi struktur <span class="mu">(bisa juga ditulis sendiri)</span></label>
+    <textarea id="sTeks" dir="auto" style="min-height:200px" placeholder="# هٰذَا (isim isyarah dekat)&#10;Dipakai untuk menunjuk benda yang dekat.&#10;- هٰذَا + isim mudzakkar&#10;**هٰذَا** كِتَابٌ&#10;> Ini buku">${esc(m.struktur || '')}</textarea>
+    <div class="mu">Tanda: <b># </b>judul · <b>- </b>butir · <b>&gt; </b>terjemahan · <b>**tebal**</b></div>
+    <button class="o w100" id="sPrev" style="margin-top:8px">👁️ Lihat tampilan</button><div id="sPrevBox"></div>
+    <button class="w100" id="sSimpan" style="margin-top:10px">💾 Simpan struktur</button>
+    <button class="o w100" id="sBatal" style="margin-top:8px">Batal</button>`);
+  const bersih = t => String(t || '').replace(/^\s*```[a-z]*\s*$/gim, '').trim();
+  $('#sSalin').onclick = async () => toast(await salin(PROMPT_STRUKTUR(m.isi || '')) ? 'Perintah tersalin. Tempel di Claude.' : 'Gagal menyalin.');
+  $('#sPrev').onclick = () => $('#sPrevBox').innerHTML = `<div class="c isi" style="margin-top:8px">${renderIsi(bersih($('#sTeks').value))}</div>`;
+  $('#sBatal').onclick = tutupSheet;
+  $('#sSimpan').onclick = async () => {
+    const t = bersih($('#sTeks').value);
+    try { await fb.db.collection('materi').doc(m.id).update({ struktur: t, tu: Date.now() }); m.struktur = t; tutupSheet(); toast('Struktur tersimpan'); viewMateriDetail(m.id); }
+    catch (e) { toast(errTeks(e)); }
+  };
+}
 // ---------- kata di teks materi yang ada di kamus ----------
 // Kata di teks dicocokkan tanpa harakat, setelah awalan (و ف ب ك ل ال) dan akhiran kata ganti dilepas.
 let IDXK = null, IDXK_SRC = null;
@@ -669,6 +708,8 @@ function viewMateriDetail(id) {
     ${ROLE === 'guru' ? `<div class="r" style="margin-bottom:10px"><button class="o sm" id="mEdit">✏️ Ubah</button><button class="o sm" id="mTambah">📷 Tambah dari foto</button></div>` : ''}
     <div class="mu" style="margin-bottom:4px">🔊 Ketuk kalimat Arab untuk mendengar pengucapannya. Ketuk sebuah kata untuk membuka artinya di kamus.</div>
     <div class="c isi">${renderIsi(m.isi)}</div>${infoSuaraHtml()}
+    ${String(m.struktur || '').trim() ? `<div class="c"><h2>🧩 Struktur</h2><div class="isi">${renderIsi(m.struktur)}</div>${ROLE === 'guru' ? '<button class="o sm" id="mStr" style="margin-top:6px">✏️ Ubah struktur</button>' : ''}</div>`
+      : ROLE === 'guru' ? `<div class="c"><h2>🧩 Struktur</h2><div class="mu">Belum ada penjelasan struktur (kaidah & pola kalimat) untuk materi ini.</div><button class="w100" id="mStr" style="margin-top:8px">+ Tambah struktur</button></div>` : ''}
     ${videoMateri(m).length || ROLE === 'guru' ? `<div class="c"><h2>🎬 Video (${videoMateri(m).length})</h2>
       <div id="mVid">${videoMateri(m).map(videoHtml).join('') || '<div class="mu">Belum ada video untuk materi ini.</div>'}</div>
       ${ROLE === 'guru' ? '<div id="mVidForm"></div><button class="o w100" id="mVidBaru" style="margin-top:8px">+ Tambah video (link YouTube)</button>' : ''}</div>` : ''}
@@ -680,6 +721,7 @@ function viewMateriDetail(id) {
   if ($('#mLat')) $('#mLat').onclick = () => { if (ROLE === 'murid') { curTab = 'latihan'; $$('#navIn button').forEach(b => b.classList.toggle('on', b.dataset.t === 'latihan')); } viewLatihanAwal({ sumber: 'm:' + id }); };
   if (ROLE === 'guru') {
     $('#mEdit').onclick = () => editMateri(m); $('#mTambah').onclick = () => viewImpor(id);
+    $('#mStr').onclick = () => formStruktur(m);
     $('#mVidBaru').onclick = () => formVideo(id, null);
     $$('#mVid [data-ve]').forEach(b => b.onclick = () => formVideo(id, videoMateri(m).find(v => v.id === b.dataset.ve)));
     $$('#mVid [data-vh]').forEach(b => b.onclick = () => hapusVideo(id, b.dataset.vh));
@@ -693,20 +735,22 @@ function editMateri(m) {
     <label>Nomor pelajaran (untuk urutan, boleh kosong)</label><input id="eUrut" type="number" inputmode="numeric" value="${esc(m && m.urut != null ? m.urut : '')}">
     <label>Isi materi</label><textarea id="eIsi" dir="auto" style="min-height:260px">${esc(m ? m.isi : '')}</textarea>
     <div class="mu">Tanda: <b># </b>judul bagian · <b>- </b>butir daftar · <b>&gt; </b>terjemahan · <b>**tebal**</b></div>
+    <label>🧩 Struktur (kaidah & pola kalimat, boleh kosong)</label><textarea id="eStr" dir="auto" style="min-height:160px">${esc(m ? m.struktur || '' : '')}</textarea>
+    <div class="mu">Tanda sama seperti isi materi.</div>
     <button class="o w100" id="ePrev" style="margin-top:8px">👁️ Lihat tampilan</button>
     <div id="ePrevBox"></div>
     <button class="w100" id="eSimpan" style="margin-top:10px">Simpan</button>
     ${m ? '<button class="d w100" id="eHapus" style="margin-top:8px">Hapus materi</button>' : ''}
     <button class="o w100" id="eBatal" style="margin-top:8px">Batal</button>`);
   $$('#eKelas button').forEach(b => b.onclick = () => b.classList.toggle('on'));
-  $('#ePrev').onclick = () => $('#ePrevBox').innerHTML = `<div class="c isi" style="margin-top:8px">${renderIsi($('#eIsi').value)}</div>`;
+  $('#ePrev').onclick = () => $('#ePrevBox').innerHTML = `<div class="c isi" style="margin-top:8px">${renderIsi($('#eIsi').value)}</div>${$('#eStr').value.trim() ? `<div class="c isi"><h2>🧩 Struktur</h2>${renderIsi($('#eStr').value)}</div>` : ''}`;
   $('#eBatal').onclick = () => m ? viewMateriDetail(m.id) : viewMateri();
   $('#eSimpan').onclick = async () => {
     const judulM = $('#eJudul').value.trim(), u = $('#eUrut').value.trim();
     if (!judulM) return toast('Isi judul');
     const kelas = $$('#eKelas button.on').map(b => b.dataset.k);
     if (!kelas.length) return toast('Pilih minimal satu kelas');
-    const data = { judul: judulM, isi: $('#eIsi').value, urut: u === '' ? null : Number(u), kelas, tu: Date.now() };
+    const data = { judul: judulM, isi: $('#eIsi').value, struktur: $('#eStr').value.trim(), urut: u === '' ? null : Number(u), kelas, tu: Date.now() };
     try {
       if (m) { await fb.db.collection('materi').doc(m.id).update(data); viewMateriDetail(m.id); }
       else { const r = await fb.db.collection('materi').add(Object.assign(data, { t: Date.now() })); viewMateriDetail(r.id); }
@@ -745,7 +789,7 @@ function viewImpor(midTujuan) {
       const w = rapikanKata(r); if (!w.kata || seen.has(w.id)) continue; seen.add(w.id);
       w.ada = cariSama(w, KATA) || null; w.pilih = !w.ada; kata.push(w);
     }
-    IMPOR = { judul: String(j.judul || '').trim(), isi: String(j.materi || '').trim(), kata, mid: midTujuan || '' };
+    IMPOR = { judul: String(j.judul || '').trim(), isi: String(j.materi || '').trim(), struktur: String(j.struktur || '').trim(), kata, mid: midTujuan || '' };
     viewImporCek();
   };
 }
@@ -760,6 +804,8 @@ function viewImporCek() {
       <label>Isi materi <span class="mu">(bisa diubah)</span></label>
       <textarea id="pIsi" dir="auto" style="min-height:160px">${esc(I.isi)}</textarea>
       <details style="margin-top:6px"><summary>👁️ Lihat tampilan materi</summary><div class="prev isi" id="pPrev">${renderIsi(I.isi)}</div></details>
+      <label>🧩 Struktur <span class="mu">(bisa diubah, boleh kosong)</span></label>
+      <textarea id="pStr" dir="auto" style="min-height:120px">${esc(I.struktur || '')}</textarea>
     </div>
     <div class="c"><h2>Kosakata (${I.kata.length})</h2>
       <div class="mu">${baru} kata baru${I.kata.length - baru ? `, ${I.kata.length - baru} sudah ada di kamus (tidak dimasukkan lagi, hanya ditautkan ke materi ini)` : ''}. Ketuk kata untuk memeriksa atau mengubah. Hilangkan centang untuk tidak memasukkannya.</div>
@@ -771,6 +817,7 @@ function viewImporCek() {
   $('#pTuju').onchange = tuju; tuju();
   $('#pIsi').oninput = e => { I.isi = e.target.value; $('#pPrev').innerHTML = renderIsi(I.isi); };
   $('#pJudul').oninput = e => I.judul = e.target.value;
+  $('#pStr').oninput = e => I.struktur = e.target.value;
   $$('#pKata input[type=checkbox]').forEach(c => c.onchange = () => I.kata[c.dataset.i].pilih = c.checked);
   $$('#pKata .g').forEach(g => g.onclick = () => {
     const i = +g.dataset.i, w = I.kata[i];
@@ -787,9 +834,9 @@ function viewImporCek() {
       let mid = tujuan;
       if (tujuan) {
         const m = MATERI.find(x => x.id === tujuan);
-        await db.collection('materi').doc(tujuan).update({ isi: [m && m.isi, I.isi].filter(Boolean).join('\n\n'), tu: now });
+        await db.collection('materi').doc(tujuan).update({ isi: [m && m.isi, I.isi].filter(Boolean).join('\n\n'), struktur: [m && m.struktur, (I.struktur || '').trim()].filter(Boolean).join('\n\n'), tu: now });
       } else {
-        const r = await db.collection('materi').add({ judul: $('#pJudul').value.trim(), isi: I.isi, urut: MATERI.length + 1, kelas: AKTIF ? [AKTIF] : KELAS.map(k => k.id), t: now, tu: now });
+        const r = await db.collection('materi').add({ judul: $('#pJudul').value.trim(), isi: I.isi, struktur: (I.struktur || '').trim(), urut: MATERI.length + 1, kelas: AKTIF ? [AKTIF] : KELAS.map(k => k.id), t: now, tu: now });
         mid = r.id;
       }
       const ops = [];
