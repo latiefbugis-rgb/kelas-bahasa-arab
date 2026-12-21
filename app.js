@@ -1336,7 +1336,8 @@ function viewKuisHost(id) {
         <div class="soal"><div class="mu">${esc(s.tanya)}</div><div class="${s.qAr ? 'q ar' : 'ql'}">${esc(s.q)}</div></div>
         <div class="kopsi">${s.opsi.map((o, p) => `<div style="background:${WARNA_OPSI[p]}"><span>${HURUF_OPSI[p]}</span><span class="${s.oAr ? 'ar' : ''}">${esc(o)}</span></div>`).join('')}</div>
         <div class="stats" style="margin-top:10px"><div><b id="kSisa">${sisa()}</b><span>detik tersisa</span></div><div><b>${sudah}/${peserta}</b><span>sudah menjawab</span></div></div>
-        <button class="w100" id="kBuka">⏭ Tampilkan jawaban</button>`);
+        <button class="w100" id="kBuka">⏭ Tampilkan jawaban</button>
+        <button class="o w100" id="kHenti" style="margin-top:8px">⏹ Hentikan kuis</button>`);
       $('#kBuka').onclick = () => ubah({ status: 'hasil' });
       const cek = () => {
         const t = sisa(); if ($('#kSisa')) $('#kSisa').textContent = t;
@@ -1349,7 +1350,8 @@ function viewKuisHost(id) {
         <div class="soal" style="padding:6px"><div class="mu">${esc(s.tanya)}</div><div class="${s.qAr ? 'q ar' : 'ql'}" style="${s.qAr ? 'font-size:32px' : ''}">${esc(s.q)}</div></div>
         <div class="c">${diagramOpsi(K, K.i, J)}</div>
         <div class="c"><h2>🏆 Sementara</h2>${rankingHtml(skorKuis(K, J, K.i + 1), 5)}</div>
-        <button class="w100" id="kLanjut">${akhir ? '🏁 Lihat hasil akhir' : 'Soal berikutnya →'}</button>`);
+        <button class="w100" id="kLanjut">${akhir ? '🏁 Lihat hasil akhir' : 'Soal berikutnya →'}</button>
+        ${akhir ? '' : '<button class="o w100" id="kHenti" style="margin-top:8px">⏹ Hentikan kuis</button>'}`);
       $('#kLanjut').onclick = () => { otomatis = false; ubah(akhir ? { status: 'selesai', aktif: false } : { status: 'soal', i: K.i + 1, mulai: Date.now() }); };
       if (baru) bunyi('benar');
     } else {
@@ -1361,6 +1363,17 @@ function viewKuisHost(id) {
       $('#kHapus').onclick = async () => { if (!confirm('Hapus kuis ini beserta semua jawabannya?')) return; await hapusKuis(id); viewKuisGuru(); };
     }
     if ($('#kBack')) $('#kBack').onclick = () => { tutupKuis(); viewKuisGuru(); };
+    // Berhenti di tengah: hasil akhir dihitung dari soal yang jawabannya sudah dibuka
+    if ($('#kHenti')) $('#kHenti').onclick = async () => {
+      const dimainkan = K.status === 'hasil' ? K.i + 1 : K.i;
+      if (!dimainkan) {
+        if (!confirm('Hentikan kuis? Belum ada soal yang selesai, jadi kuis ini akan dihapus.')) return;
+        await hapusKuis(id); return viewKuisGuru();
+      }
+      if (!confirm(`Hentikan kuis sekarang? Hasil akhir dihitung dari ${dimainkan} soal yang sudah selesai.`)) return;
+      otomatis = true;
+      ubah({ soal: K.soal.slice(0, dimainkan), status: 'selesai', aktif: false, i: dimainkan - 1 });
+    };
   };
   let lastKey = '';
   const segar = () => { const key = K ? K.status + K.i : ''; if (key !== lastKey) { lastKey = key; render(true); return; } if (K && K.status !== 'selesai') render(false); };
@@ -1409,9 +1422,9 @@ function viewKuisMurid(id) {
       if (lihat !== K.i) { lihat = K.i; lihatT = Date.now(); kirim = false; }
       const sisa = () => Math.max(0, Math.ceil((lihatT + K.dur * 1000 - Date.now()) / 1000));
       if (x || kirim) {
-        say(`<div class="c" style="text-align:center;padding:28px 12px"><div style="font-size:44px">📨</div><h2>Jawaban terkirim</h2><div class="mu">Soal ${K.i + 1}/${n}. Tunggu semua teman menjawab…</div></div>`);
+        say(`<div class="c" style="text-align:center;padding:28px 12px"><div style="font-size:44px">📨</div><h2>Jawaban terkirim</h2><div class="mu">Soal ${K.i + 1}/${n}. Tunggu semua teman menjawab…</div></div>${tutup}`);
       } else {
-        say(`<div class="r" style="align-items:center;margin-bottom:8px"><div class="bar"><i style="width:${K.i / n * 100}%"></i></div><span class="f0 mu">${K.i + 1}/${n}</span><b class="f0" id="kSisa" style="min-width:34px;text-align:right">${sisa()}</b></div>
+        say(`<div class="r" style="align-items:center;margin-bottom:8px"><div class="bar"><i style="width:${K.i / n * 100}%"></i></div><span class="f0 mu">${K.i + 1}/${n}</span><b class="f0" id="kSisa" style="min-width:34px;text-align:right">${sisa()}</b><button class="o sm f0" id="kKeluar">Keluar</button></div>
           <div class="soal"><div class="mu">${esc(s.tanya)}</div><div class="${s.qAr ? 'q ar' : 'ql'}">${esc(s.q)}</div></div>
           <div class="kopsi pilih" id="kOpsi">${s.opsi.map((o, p) => `<button data-p="${p}" style="background:${WARNA_OPSI[p]}"><span>${HURUF_OPSI[p]}</span><span class="${s.oAr ? 'ar' : ''}">${esc(o)}</span></button>`).join('')}</div>`);
         $$('#kOpsi button').forEach(b => b.onclick = () => {
@@ -1433,7 +1446,7 @@ function viewKuisMurid(id) {
           <div class="mu">Total ${ke >= 0 ? rank[ke].poin : 0} poin · peringkat ${ke + 1} dari ${rank.length}</div></div>
         <div class="soal" style="padding:6px"><div class="mu">${esc(s.tanya)}</div><div class="${s.qAr ? 'q ar' : 'ql'}" style="${s.qAr ? 'font-size:32px' : ''}">${esc(s.q)}</div></div>
         <div class="c">${diagramOpsi(K, K.i, J, ME.sid)}</div>
-        <div class="mu" style="text-align:center">Tunggu soal berikutnya…</div>`);
+        <div class="mu" style="text-align:center">Tunggu soal berikutnya…</div>${tutup}`);
       if (lihat !== 'h' + K.i) { lihat = 'h' + K.i; bunyi(p ? 'benar' : 'salah'); }
     } else {
       say(`${tutup}<div class="c" style="text-align:center"><h2 style="margin:4px 0">🏁 ${esc(K.judul)}</h2><div class="mu">Kuis selesai</div></div>${hasilAkhirHtml(K, J, ME.sid)}
