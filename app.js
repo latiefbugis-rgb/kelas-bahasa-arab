@@ -1047,7 +1047,7 @@ const TIPE = {
   mashdar: { n: 'Mashdar', d: "Mashdar dari fi'il", ok: w => w.jenis === 'fiil' && !!w.mashdar },
   amr: { n: "Fi'il amr", d: 'Kata kerja perintah', ok: w => w.jenis === 'fiil' && !!w.amr },
 };
-let LAT = { sumber: 'semua', tipe: 'campur', n: 10 };
+let LAT = { sumber: 'semua', tipe: 'campur', n: 10, level: +(localStorage.getItem('arab-level') || 1) };
 let Q = null;
 function kumpulanKata(sumber) {
   if (sumber.startsWith('m:')) return kataMateri(sumber.slice(2));
@@ -1100,6 +1100,9 @@ function viewLatihanAwal(o) {
       <div class="mu" style="margin-top:4px" id="lDesk">${esc(TIPE[LAT.tipe].d)}</div>
       <label>Jumlah soal</label>
       <div class="chips" id="lN">${[5, 10, 20, 30].map(n => `<button data-n="${n}" class="${n === LAT.n ? 'on' : ''}">${n}</button>`).join('')}</div>
+      ${LAT.tipe !== 'kartu' ? `<label>Level</label>
+      <div class="chips" id="lLv">${[1, 2, 3].map(v => `<button data-v="${v}" class="${v === LAT.level ? 'on' : ''}">${v}. ${LEVEL_KUIS[v][0]}</button>`).join('')}</div>
+      <div class="mu" style="margin-top:4px">${esc(LEVEL_KUIS[LAT.level][1])}</div>` : ''}
       <label>Bunyi saat menjawab</label>
       <div class="chips" id="lBunyi"><button data-b="1" class="${BUNYI ? 'on' : ''}">🔔 Nyala</button><button data-b="0" class="${BUNYI ? '' : 'on'}">🔕 Mati</button></div>
       <button class="w100" id="lMulai" style="margin-top:14px" ${pool.length < (LAT.tipe === 'kartu' ? 1 : 4) || KATA.length < 4 ? 'disabled' : ''}>Mulai latihan</button>
@@ -1110,6 +1113,7 @@ function viewLatihanAwal(o) {
   $('#lSum').onchange = e => viewLatihanAwal({ sumber: e.target.value });
   $$('#lTipe button').forEach(b => b.onclick = () => viewLatihanAwal({ tipe: b.dataset.t }));
   $$('#lN button').forEach(b => b.onclick = () => viewLatihanAwal({ n: +b.dataset.n }));
+  $$('#lLv button').forEach(b => b.onclick = () => { localStorage.setItem('arab-level', b.dataset.v); viewLatihanAwal({ level: +b.dataset.v }); });
   $$('#lBunyi button').forEach(b => b.onclick = () => { BUNYI = b.dataset.b === '1'; localStorage.setItem('arab-bunyi', BUNYI ? '1' : '0'); viewLatihanAwal(); if (BUNYI) bunyi('benar'); });
   $('#lMulai').onclick = mulaiLatihan;
   if ($('#lKuis')) $('#lKuis').onclick = () => viewKuisMurid(KUIS_AKTIF[0].id);
@@ -1121,10 +1125,16 @@ function riwayatLatihanHtml(list, maks, hapus) {
   return `<div class="c"><h2>Latihan terakhir</h2>${list.map(h => `<div class="row" style="cursor:default"><div class="g"><b>${esc(h.sumber || '')}</b><div class="mu">${esc(h.mode === 'kuis' ? '🎮 Kuis bareng' : (TIPE[h.mode] || {}).n || h.mode)} · ${fmtWaktu(h.t)}</div></div><b style="font-size:18px">${h.nilai}</b><span class="mu">${h.benar}/${h.total}</span>${hapus ? `<button class="o sm f0 hapusH" data-h="${h.id}" aria-label="Hapus latihan ini">🗑</button>` : ''}</div>`).join('')}</div>`;
 }
 // Bentuk satu soal pilihan ganda; null bila pilihan pengecohnya kurang
-function buatSoal(w, tipe) {
+// Urutan calon pengecoh: level 1 acak, level 2 dari kata yang agak mirip, level 3 dari kata yang paling mirip
+function calonPengecoh(w, level) {
+  if ((level || 1) <= 1) return acak(KATA);
+  const urut = KATA.filter(x => x.id !== w.id).map(x => [miripKata(w, x) + Math.random() * 0.05, x]).sort((a, b) => b[0] - a[0]).map(a => a[1]);
+  return level >= 3 ? urut : [...acak(urut.slice(0, 8)), ...urut.slice(8)];
+}
+function buatSoal(w, tipe, level) {
   const ambil = (fld, filt, ar) => {
     const sudah = new Set([ar ? norm(fld(w)) : fld(w).toLowerCase()]), out = [];
-    for (const x of acak(KATA)) {
+    for (const x of calonPengecoh(w, level)) {
       if (x.id === w.id || !filt(x)) continue;
       const v = fld(x); if (!v) continue;
       const k = ar ? norm(v) : v.toLowerCase(); if (sudah.has(k)) continue;
@@ -1151,10 +1161,10 @@ function mulaiLatihan() {
     if (soal.length >= LAT.n) break;
     if (LAT.tipe === 'kartu') { soal.push({ w, tipe: 'kartu' }); continue; }
     const tipeList = LAT.tipe === 'campur' ? acak(['arti', 'kata', 'arti', 'kata', 'lain', 'mashdar', 'amr'].filter(t => TIPE[t].ok(w))) : [LAT.tipe];
-    for (const t of tipeList) { if (!TIPE[t].ok(w)) continue; const s = buatSoal(w, t); if (s) { soal.push(s); break; } }
+    for (const t of tipeList) { if (!TIPE[t].ok(w)) continue; const s = buatSoal(w, t, LAT.level); if (s) { soal.push(s); break; } }
   }
   if (!soal.length) return toast('Tidak ada soal yang bisa dibuat dari pilihan ini.');
-  Q = { soal: acak(soal), i: 0, jawab: [], mode: LAT.tipe, sumber: namaSumber(LAT.sumber) };
+  Q = { soal: acak(soal), i: 0, jawab: [], mode: LAT.tipe, sumber: namaSumber(LAT.sumber) + (LAT.tipe !== 'kartu' && LAT.level > 1 ? ' · ' + LEVEL_KUIS[LAT.level][0] : '') };
   tampilSoal();
 }
 function infoKataHtml(w) {
@@ -1323,25 +1333,7 @@ function miripKata(w, x) {
   if (w.jenis === x.jenis) s += 0.25;
   return s;
 }
-function buatSoalKuis(w, tipe, level) {
-  if ((level || 1) <= 1) return buatSoal(w, tipe);
-  const arti = tipe === 'arti', nilai = x => arti ? String(x.arti || '').trim() : tampilKata(x);
-  const kunci = v => arti ? v.toLowerCase() : norm(v);
-  const benar = nilai(w); if (!benar) return null;
-  const sudah = new Set([kunci(benar)]), calon = [];
-  for (const x of KATA) {
-    if (x.id === w.id) continue;
-    const v = nilai(x); if (!v) continue;
-    const k = kunci(v); if (sudah.has(k)) continue;
-    sudah.add(k); calon.push([miripKata(w, x) + Math.random() * 0.05, v]);
-  }
-  if (calon.length < 3) return null;
-  calon.sort((a, b) => b[0] - a[0]);
-  const pilih = level >= 3 ? calon.slice(0, 3) : acak(calon.slice(0, 8)).slice(0, 3);
-  const opsi = acak([benar, ...pilih.map(c => c[1])]);
-  return arti ? { tanya: 'Apa arti kata ini?', q: tampilKata(w), qAr: true, opsi, jawab: benar, oAr: false, w, tipe }
-    : { tanya: 'Apa bahasa Arabnya?', q: w.arti, qAr: false, opsi, jawab: benar, oAr: true, w, tipe };
-}
+function buatSoalKuis(w, tipe, level) { return buatSoal(w, tipe, level); }
 // ---------- siapa salah & jawaban tiap peserta ----------
 const namaJawab = j => j.nama || (muridById(j.sid || j.id) || {}).nama || '?';
 function salahSoal(k, i, jawab) {
