@@ -134,7 +134,7 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['sid', 'nama', 'a', 't'])
           && request.resource.data.sid == sid
           && request.resource.data.a is map && request.resource.data.a.size() == 0
-          && get(/databases/$(database)/documents/kuis/$(id)).data.status in ['tunggu', 'soal', 'hasil'];
+          && get(/databases/$(database)/documents/kuis/$(id)).data.status in ['tunggu', 'soal', 'hasil', 'jalan'];
         allow update: if isMurid() && sid == sidSaya()
           && request.resource.data.keys().hasOnly(['sid', 'nama', 'a', 't'])
           && request.resource.data.sid == resource.data.sid
@@ -144,6 +144,15 @@ service cloud.firestore {
     }
     function jawabSah(k) {
       let i = string(k.i);
+      // Mode masing-masing (tanpa batas waktu): menambah tepat satu jawaban baru, jawaban lama tidak berubah
+      return (k.status == 'jalan'
+        && request.resource.data.a.diff(resource.data.a).addedKeys().size() == 1
+        && request.resource.data.a.diff(resource.data.a).changedKeys().size() == 0
+        && request.resource.data.a.diff(resource.data.a).removedKeys().size() == 0
+        && request.resource.data.a.size() <= k.soal.size())
+        || jawabBersama(k, i);
+    }
+    function jawabBersama(k, i) {
       return k.status == 'soal'
         && !(i in resource.data.a)
         && request.resource.data.a.diff(resource.data.a).affectedKeys().hasOnly([i])

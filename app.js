@@ -1244,6 +1244,7 @@ function tutupKuis() {
 function poinJawab(k, i, x) {
   const s = k.soal[i];
   if (!x || !s || x.p !== s.j) return 0;
+  if (k.mode === 'mandiri') return 100;
   const dur = (k.dur || 20) * 1000;
   return 500 + Math.round(500 * Math.max(0, 1 - (x.d || dur) / dur));
 }
@@ -1404,7 +1405,7 @@ async function simpanHasilKuis(k, jawab) {
 }
 
 // ---------- GURU: daftar & buat kuis ----------
-let KZ = { kid: '', sumber: 'semua', tipe: 'campur', n: 10, dur: 20, level: 1, auto: false };
+let KZ = { kid: '', sumber: 'semua', tipe: 'campur', n: 10, dur: 20, level: 1, mode: 'bersama' };
 function viewKuisGuru(o) {
   live = () => viewKuisGuru(); ingat();
   if (o) Object.assign(KZ, o);
@@ -1427,25 +1428,26 @@ function viewKuisGuru(o) {
       <div class="chips" id="kzT">${[['campur', 'Campuran'], ['arti', 'Tebak arti'], ['kata', 'Tebak kata Arab']].map(([v, n]) => `<button data-v="${v}" class="${v === KZ.tipe ? 'on' : ''}">${n}</button>`).join('')}</div>
       <label>Jumlah soal</label>
       <div class="chips" id="kzN">${[5, 10, 15, 20].map(n => `<button data-v="${n}" class="${n === KZ.n ? 'on' : ''}">${n}</button>`).join('')}</div>
-      <label>Waktu per soal</label>
-      <div class="chips" id="kzD">${[10, 20, 30, 45].map(n => `<button data-v="${n}" class="${n === KZ.dur ? 'on' : ''}">${n} detik</button>`).join('')}</div>
+      <label>Cara main</label>
+      <div class="chips" id="kzM"><button data-v="bersama" class="${KZ.mode === 'bersama' ? 'on' : ''}">👥 Bersama</button><button data-v="mandiri" class="${KZ.mode === 'mandiri' ? 'on' : ''}">🧍 Masing-masing</button></div>
+      <div class="mu" style="margin-top:4px">${KZ.mode === 'mandiri' ? 'Setiap peserta menjawab dengan kecepatannya sendiri, <b>tanpa batas waktu</b>. Setelah menjawab, peserta langsung melihat benar/salah lalu lanjut ke soal berikutnya. Guru melihat kemajuan semua peserta dan menutup kuis bila sudah selesai.' : 'Semua peserta mengerjakan soal yang sama pada waktu yang sama, dengan batas waktu. Guru memandu dari soal ke soal.'}</div>
+      ${KZ.mode === 'bersama' ? `<label>Waktu per soal</label>
+      <div class="chips" id="kzD">${[10, 20, 30, 45].map(n => `<button data-v="${n}" class="${n === KZ.dur ? 'on' : ''}">${n} detik</button>`).join('')}</div>` : ''}
       <label>Level</label>
       <div class="chips" id="kzL">${[1, 2, 3].map(v => `<button data-v="${v}" class="${v === KZ.level ? 'on' : ''}">${v}. ${LEVEL_KUIS[v][0]}</button>`).join('')}</div>
       <div class="mu" style="margin-top:4px">${esc(LEVEL_KUIS[KZ.level][1])}${KZ.level > 1 ? ' (kata yang hurufnya mirip, supaya lebih menantang)' : ''}</div>
-      <label>Setelah jawaban ditampilkan</label>
-      <div class="chips" id="kzA"><button data-v="0" class="${KZ.auto ? '' : 'on'}">✋ Guru menekan "lanjut"</button><button data-v="1" class="${KZ.auto ? 'on' : ''}">⏩ Lanjut otomatis</button></div>
-      ${KZ.auto ? '<div class="mu" style="margin-top:4px">Jawaban tampil 6 detik, lalu soal berikutnya muncul sendiri sampai selesai.</div>' : ''}
+
       <button class="w100" id="kzBuat" style="margin-top:14px" ${!KZ.kid || pool.length < 4 || KATA.length < 4 ? 'disabled' : ''}>🎮 Buat kuis & buka ruang tunggu</button>
       ${!KZ.kid ? '<div class="mu" style="margin-top:6px">Buat kelas dulu di ⚙️ Atur.</div>' : pool.length < 4 ? '<div class="mu" style="margin-top:6px">Kosakata di pilihan ini kurang dari 4.</div>' : ''}
     </div>
-    <div class="c"><h2>Riwayat kuis</h2><div class="mu" style="margin-bottom:4px">Kuis yang sudah selesai tetap tersimpan di sini beserta semua jawaban peserta.</div>${daftar.filter(k => !k.aktif).length ? daftar.filter(k => !k.aktif).slice(0, 30).map(k => `<div class="row" data-buka="${k.id}"><div class="g"><b>${esc(k.judul)}</b><div class="mu">${esc(namaKelas(k.kid))} · ${fmtWaktu(k.t)} · ${(k.soal || []).length} soal${k.level > 1 ? ' · level ' + esc(LEVEL_KUIS[k.level][0]) : ''}</div></div><span class="f0">›</span></div>`).join('') : '<div class="empty">Belum ada kuis.</div>'}</div>`);
+    <div class="c"><h2>Riwayat kuis</h2><div class="mu" style="margin-bottom:4px">Kuis yang sudah selesai tetap tersimpan di sini beserta semua jawaban peserta.</div>${daftar.filter(k => !k.aktif).length ? daftar.filter(k => !k.aktif).slice(0, 30).map(k => `<div class="row" data-buka="${k.id}"><div class="g"><b>${esc(k.judul)}</b><div class="mu">${esc(namaKelas(k.kid))} · ${fmtWaktu(k.t)} · ${(k.soal || []).length} soal${k.level > 1 ? ' · level ' + esc(LEVEL_KUIS[k.level][0]) : ''}${k.mode === 'mandiri' ? ' · masing-masing' : ''}</div></div><span class="f0">›</span></div>`).join('') : '<div class="empty">Belum ada kuis.</div>'}</div>`);
   if ($('#kzK')) $('#kzK').onchange = e => viewKuisGuru({ kid: e.target.value, sumber: 'semua' });
   $('#kzS').onchange = e => viewKuisGuru({ sumber: e.target.value });
   $$('#kzT button').forEach(b => b.onclick = () => viewKuisGuru({ tipe: b.dataset.v }));
   $$('#kzN button').forEach(b => b.onclick = () => viewKuisGuru({ n: +b.dataset.v }));
   $$('#kzD button').forEach(b => b.onclick = () => viewKuisGuru({ dur: +b.dataset.v }));
   $$('#kzL button').forEach(b => b.onclick = () => viewKuisGuru({ level: +b.dataset.v }));
-  $$('#kzA button').forEach(b => b.onclick = () => viewKuisGuru({ auto: b.dataset.v === '1' }));
+  $$('#kzM button').forEach(b => b.onclick = () => viewKuisGuru({ mode: b.dataset.v }));
   $$('[data-buka]').forEach(b => b.onclick = () => viewKuisHost(b.dataset.buka));
   $('#kzBuat').onclick = async () => {
     const pool2 = acak(KZ.sumber === 'semua' ? kataUntuk(KZ.kid) : kataMateri(KZ.sumber.slice(2)));
@@ -1467,7 +1469,7 @@ function viewKuisGuru(o) {
       const b = fb.db.batch();
       KUIS.filter(k => k.aktif && k.kid === KZ.kid).forEach(k => b.update(fb.db.collection('kuis').doc(k.id), { aktif: false, status: 'selesai' }));
       const ref = fb.db.collection('kuis').doc();
-      b.set(ref, { kid: KZ.kid, judul: judulK, soal, dur: KZ.dur, level: KZ.level, auto: KZ.auto, status: 'tunggu', i: 0, aktif: true, t: Date.now(), guru: ME.uid });
+      b.set(ref, { kid: KZ.kid, judul: judulK, soal, dur: KZ.dur, level: KZ.level, mode: KZ.mode, status: 'tunggu', i: 0, aktif: true, t: Date.now(), guru: ME.uid });
       await b.commit();
       viewKuisHost(ref.id);
     } catch (e) { toast('Gagal membuat kuis: ' + errTeks(e)); $('#kzBuat').disabled = false; }
@@ -1487,14 +1489,26 @@ function viewKuisHost(id) {
     const peserta = J.length;
     if (K.status === 'tunggu') {
       say(`${kembali}<div class="c" style="text-align:center"><div class="mu">${esc(namaKelas(K.kid))}</div><h2 style="margin:4px 0">🎮 ${esc(K.judul)}</h2>
-          <div class="mu">${n} soal · ${K.dur} detik per soal · level ${esc((LEVEL_KUIS[K.level || 1] || LEVEL_KUIS[1])[0])}${K.auto ? ' · ⏩ lanjut otomatis' : ''}</div>
+          <div class="mu">${n} soal · ${K.mode === 'mandiri' ? 'masing-masing, tanpa batas waktu' : K.dur + ' detik per soal'} · level ${esc((LEVEL_KUIS[K.level || 1] || LEVEL_KUIS[1])[0])}</div>
           <div style="font-size:54px;font-weight:800;color:var(--p);margin-top:10px">${peserta}</div><div>peserta sudah bergabung</div>
           <div class="mu" style="margin-top:6px">Minta murid membuka aplikasi. Tombol <b>🎮 Ikut kuis</b> muncul otomatis di layar mereka.</div></div>
         <div class="c"><div class="chips">${J.map(j => `<span class="tag" style="font-size:14px;padding:4px 10px">${esc(j.nama || '')}</span>`).join('') || '<span class="mu">Menunggu peserta…</span>'}</div></div>
         <button class="w100" id="kMulai" ${peserta ? '' : 'disabled'}>▶️ Mulai kuis</button>
         <button class="o w100" id="kBatal" style="margin-top:8px">Batalkan kuis</button>`);
-      $('#kMulai').onclick = () => { otomatis = false; ubah({ status: 'soal', i: 0, mulai: Date.now() }); };
+      $('#kMulai').onclick = () => { otomatis = false; ubah(K.mode === 'mandiri' ? { status: 'jalan', mulai: Date.now() } : { status: 'soal', i: 0, mulai: Date.now() }); };
       $('#kBatal').onclick = async () => { if (!confirm('Batalkan dan hapus kuis ini?')) return; await hapusKuis(id); viewKuisGuru(); };
+    } else if (K.status === 'jalan') {
+      // Mode masing-masing: kemajuan setiap peserta, langsung diperbarui
+      const rank = skorKuis(K, J), selesai = J.filter(j => Object.keys(j.a || {}).length >= n).length;
+      say(`<div class="c" style="text-align:center"><div class="mu">${esc(namaKelas(K.kid))} · 🧍 masing-masing</div><h2 style="margin:4px 0">🎮 ${esc(K.judul)}</h2></div>
+        <div class="stats"><div><b>${peserta}</b><span>Peserta</span></div><div><b>${selesai}/${peserta}</b><span>Sudah selesai</span></div></div>
+        <div class="c"><h2>⏳ Kemajuan peserta</h2>${rank.map(r => { const j = J.find(x => (x.sid || x.id) === r.sid) || {}, sdh = Object.keys(j.a || {}).length;
+          return `<div class="row" data-peserta="${esc(r.sid)}" style="flex-wrap:wrap"><div class="g" style="min-width:120px"><b>${esc(r.nama)}</b> ${sdh >= n ? '✅' : ''}<div class="mu">${sdh}/${n} dijawab · ${r.benar} benar</div></div><div class="kbxs">${kotakJawab(K, j)}</div></div>`; }).join('') || '<div class="empty">Belum ada peserta.</div>'}</div>
+        ${salahPerSoalHtml(K, J)}
+        ${peserta && selesai >= peserta ? '<div class="c" style="text-align:center;border-color:var(--ok)">🎉 Semua peserta sudah selesai.</div>' : ''}
+        <button class="w100" id="kTutup">🏁 Tutup kuis & tampilkan hasil</button>`);
+      pasangJawabanPeserta(K, J);
+      $('#kTutup').onclick = () => { if (peserta && selesai < peserta && !confirm(`Masih ada ${peserta - selesai} peserta yang belum selesai. Tutup kuis sekarang?`)) return; ubah({ status: 'selesai', aktif: false }); };
     } else if (K.status === 'soal') {
       const s = K.soal[K.i], sudah = J.filter(j => (j.a || {})[K.i]).length;
       const sisa = () => Math.max(0, Math.ceil(((K.mulai || Date.now()) + K.dur * 1000 - Date.now()) / 1000));
@@ -1581,7 +1595,7 @@ function banKuis() {
 function viewKuisMurid(id) {
   tutupKuis(); live = null; diKuis = id; banKuis(); ingat('kuisM', id);
   $$('#navIn button').forEach(b => b.classList.remove('on'));
-  let K = null, J = [], lihat = -1, lihatT = 0, kirim = false, simpanHasil = false;
+  let K = null, J = [], lihat = -1, lihatT = 0, kirim = false, simpanHasil = false, umpan = null;
   const ref = fb.db.collection('kuis').doc(id), saya = ref.collection('jawab').doc(ME.sid);
   const m = muridById(ME.sid);
   let gabung = false;
@@ -1596,6 +1610,38 @@ function viewKuisMurid(id) {
       say(`${tutup}<div class="c" style="text-align:center;padding:24px 12px"><div style="font-size:48px">🎮</div><h2>${esc(K.judul)}</h2>
         <div class="mu">${n} soal · ${K.dur} detik per soal</div>
         <div style="margin-top:14px;font-weight:700">✓ Anda sudah bergabung</div><div class="mu">Menunggu guru memulai kuis… (${J.length} peserta)</div></div>`);
+    } else if (K.status === 'jalan') {
+      // Mode masing-masing: tanpa batas waktu, lanjut sendiri
+      const sdh = Object.keys(aku.a || {}).length;
+      if (umpan) {
+        const s = K.soal[umpan.i], ok = umpan.p === s.j;
+        say(`<div class="r" style="align-items:center;margin-bottom:8px"><div class="bar"><i style="width:${(umpan.i + 1) / n * 100}%"></i></div><span class="f0 mu">${umpan.i + 1}/${n}</span>${tutup}</div>
+          <div class="c" style="text-align:center;background:${ok ? 'var(--okb)' : 'var(--rdb)'}"><div style="font-size:40px">${ok ? '✅' : '❌'}</div><h2 style="margin:2px 0">${ok ? 'Benar!' : 'Kurang tepat'}</h2>
+            ${ok ? '' : `<div>Jawaban yang benar: <span class="${s.oAr ? 'ar' : ''}" style="${s.oAr ? 'font-size:26px;' : 'font-weight:700;'}color:var(--ok)">${esc(s.opsi[s.j])}</span></div>`}</div>
+          <div class="soal" style="padding:6px"><div class="mu">${esc(s.tanya)}</div><div class="${s.qAr ? 'q ar' : 'ql'}" style="${s.qAr ? 'font-size:32px' : ''}">${esc(s.q)}</div></div>
+          <button class="w100" id="kNext">${umpan.i + 1 < n ? 'Soal berikutnya →' : 'Selesai'}</button>`);
+        $('#kNext').onclick = () => { umpan = null; render(); };
+      } else if (sdh >= n || kirim) {
+        const benar = K.soal.filter((s, i) => ((aku.a || {})[i] || {}).p === s.j).length;
+        say(`${tutup}<div class="c" style="text-align:center;padding:20px 12px"><div style="font-size:44px">${kirim ? '📨' : '🎉'}</div><h2>${kirim ? 'Mengirim…' : 'Anda sudah menjawab semua soal'}</h2>
+          ${kirim ? '' : `<div style="font-size:44px;font-weight:800;color:var(--p)">${benar}/${n}</div><div>jawaban benar</div><div class="mu" style="margin-top:6px">Tunggu guru menutup kuis untuk melihat peringkat.</div>`}</div>
+          ${kirim ? '' : `<div class="c"><h2>📝 Jawaban Anda</h2>${detailJawabanHtml(K, aku)}</div>`}`);
+      } else {
+        const i = K.soal.findIndex((_, x) => !(aku.a || {})[x]), s = K.soal[i];
+        if (lihat !== 'm' + i) { lihat = 'm' + i; lihatT = Date.now(); }
+        say(`<div class="r" style="align-items:center;margin-bottom:8px"><div class="bar"><i style="width:${i / n * 100}%"></i></div><span class="f0 mu">${i + 1}/${n}</span>${tutup}</div>
+          <div class="soal"><div class="mu">${esc(s.tanya)}</div><div class="${s.qAr ? 'q ar' : 'ql'}">${esc(s.q)}</div></div>
+          <div class="kopsi pilih" id="kOpsi">${s.opsi.map((o, p) => `<button data-p="${p}" style="background:${WARNA_OPSI[p]}"><span>${HURUF_OPSI[p]}</span><span class="${s.oAr ? 'ar' : ''}">${esc(o)}</span></button>`).join('')}</div>
+          <div class="mu" style="text-align:center;margin-top:8px">⏳ Tanpa batas waktu. Kerjakan dengan tenang.</div>`);
+        $$('#kOpsi button').forEach(b => b.onclick = () => {
+          if (kirim) return;
+          kirim = true; const p = +b.dataset.p, d = Date.now() - lihatT;
+          saya.set({ a: { [i]: { p, d } } }, { merge: true })
+            .then(() => { kirim = false; umpan = { i, p }; bunyi(p === s.j ? 'benar' : 'salah'); render(); })
+            .catch(e => { kirim = false; toast('Jawaban gagal terkirim: ' + errTeks(e)); render(); });
+          render();
+        });
+      }
     } else if (K.status === 'soal') {
       const s = K.soal[K.i], x = (aku.a || {})[K.i];
       if (lihat !== K.i) { lihat = K.i; lihatT = Date.now(); kirim = false; }
@@ -1654,7 +1700,7 @@ function viewKuisMurid(id) {
     lastKey = key; render();
   };
   kuisUnsub.push(ref.onSnapshot(d => { K = d.exists ? Object.assign({ id: d.id }, d.data()) : null; if (!K) { toast('Kuis ditutup guru'); return keluar(); } coba(); segar(); }, e => { toast(errTeks(e)); keluar(); }));
-  kuisUnsub.push(ref.collection('jawab').onSnapshot(s => { J = s.docs.map(d => Object.assign({ id: d.id }, d.data())); if (K && K.status !== 'soal') render(); else if (K && K.status === 'soal' && kirim) render(); }, () => { }));
+  kuisUnsub.push(ref.collection('jawab').onSnapshot(s => { J = s.docs.map(d => Object.assign({ id: d.id }, d.data())); if (K && K.status === 'jalan') { if (!umpan && !kirim && $('#kOpsi') === null) render(); } else if (K && K.status !== 'soal') render(); else if (K && K.status === 'soal' && kirim) render(); }, () => { }));
   render();
 }
 

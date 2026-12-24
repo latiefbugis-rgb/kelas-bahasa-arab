@@ -117,7 +117,7 @@ Setiap materi punya bagian **🧩 Struktur** untuk kaidah tata bahasa dan pola k
 4. Di akhir, tampil peringkat, poin, rata-rata benar, diagram persentase benar per soal, dan sebaran nilai. Hasil bisa dibagikan ke WhatsApp. Hasil tiap murid juga masuk ke riwayat latihannya.
 5. Poin: jawaban benar 500 poin ditambah bonus kecepatan sampai 500 poin.
 6. **Level**: 1 Mudah (pilihan acak), 2 Sedang (pilihan agak mirip), 3 Sulit (pilihan sangat mirip hurufnya).
-7. **Lanjut otomatis**: jawaban tampil 6 detik, lalu soal berikutnya muncul sendiri.
+7. **Cara main**: 👥 Bersama (guru memandu, ada batas waktu) atau 🧍 Masing-masing (setiap peserta menjawab dengan kecepatannya sendiri tanpa batas waktu, langsung melihat benar/salah, guru memantau kemajuan dan menutup kuis).
 8. Setiap soal menampilkan siapa yang salah dan apa pilihannya. Di akhir kuis tampil jawaban setiap peserta (ketuk nama untuk melihat rinciannya) dan daftar yang salah per soal.
 9. Kuis yang selesai tetap tersimpan di riwayat. Murid bisa membukanya lagi dari layar Latihan, dan hasil setiap peserta disimpan ke riwayatnya dari HP guru.
 
