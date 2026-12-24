@@ -116,6 +116,10 @@ Setiap materi punya bagian **🧩 Struktur** untuk kaidah tata bahasa dan pola k
 3. Guru menekan **Mulai**. Setiap soal tampil di layar guru (bisa diproyeksikan) dan di HP murid. Jawaban dibuka otomatis saat waktu habis atau semua sudah menjawab, lengkap dengan diagram sebaran jawaban.
 4. Di akhir, tampil peringkat, poin, rata-rata benar, diagram persentase benar per soal, dan sebaran nilai. Hasil bisa dibagikan ke WhatsApp. Hasil tiap murid juga masuk ke riwayat latihannya.
 5. Poin: jawaban benar 500 poin ditambah bonus kecepatan sampai 500 poin.
+6. **Level**: 1 Mudah (pilihan acak), 2 Sedang (pilihan agak mirip), 3 Sulit (pilihan sangat mirip hurufnya).
+7. **Lanjut otomatis**: jawaban tampil 6 detik, lalu soal berikutnya muncul sendiri.
+8. Setiap soal menampilkan siapa yang salah dan apa pilihannya. Di akhir kuis tampil jawaban setiap peserta (ketuk nama untuk melihat rinciannya) dan daftar yang salah per soal.
+9. Kuis yang selesai tetap tersimpan di riwayat. Murid bisa membukanya lagi dari layar Latihan, dan hasil setiap peserta disimpan ke riwayatnya dari HP guru.
 
 Fitur ini memakai aturan baru di `firestore.rules`, jadi aturan Firestore harus dipublikasikan ulang.
 

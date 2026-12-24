@@ -107,6 +107,9 @@ service cloud.firestore {
     // Hasil latihan: dikirim murid sendiri, tidak bisa diubah
     match /hasil/{id} {
       allow read: if isGuru() || (isMurid() && resource.data.sid == sidSaya());
+      // Guru menyimpan hasil kuis bareng untuk setiap peserta
+      allow create: if isGuru()
+        && request.resource.data.keys().hasOnly(['sid', 'uid', 't', 'mode', 'sumber', 'benar', 'total', 'nilai', 'salah']);
       allow create: if muridAktif()
         && request.resource.data.keys().hasOnly(['sid', 'uid', 't', 'mode', 'sumber', 'benar', 'total', 'nilai', 'salah'])
         && request.resource.data.sid == sidSaya()
