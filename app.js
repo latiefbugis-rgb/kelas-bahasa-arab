@@ -908,7 +908,7 @@ async function hapusVideo(mid, vid) {
 // =================================================================
 //                         KAMUS (MUFRADAT)
 // =================================================================
-let kamusQ = '', kamusM = '', KAMUS_DARI = null;
+let kamusQ = '', kamusM = '', kamusF = '', KAMUS_DARI = null;
 function bukaKataDariMateri(id) {
   const w = KATA.find(x => x.id === id); if (!w) return;
   const dari = POS && POS.v === 'materi' ? { id: POS.id, y: Math.round(window.scrollY) } : null;
@@ -927,7 +927,13 @@ function viewKamus() {
   live = viewKamus;
   const semua = kataTampil().sort(cmpKata);
   const q = kamusQ.trim(), nq = norm(q), lq = q.toLowerCase();
-  const list = semua.filter(w => (!kamusM || (w.m || []).includes(kamusM)) && (!q || (nq && norm(w.kata + (w.lain || '') + (w.mashdar || '') + (w.amr || '')).includes(nq)) || String(w.arti).toLowerCase().includes(lq)));
+  // Murid: saring menurut status hafalan
+  const sid0 = ROLE === 'murid' ? ME.sid : null, p0 = sid0 ? prog(sid0) : null;
+  const statusK = w => { const x = p0 ? p0[w.id] : null; return dikuasai(x) ? 'hafal' : x ? 'sedang' : 'belum'; };
+  if (!p0) kamusF = '';
+  const list0 = semua.filter(w => (!kamusM || (w.m || []).includes(kamusM)) && (!q || (nq && norm(w.kata + (w.lain || '') + (w.mashdar || '') + (w.amr || '')).includes(nq)) || String(w.arti).toLowerCase().includes(lq)));
+  const hitF = { hafal: 0, sedang: 0, belum: 0 }; if (p0) list0.forEach(w => hitF[statusK(w)]++);
+  const list = kamusF ? list0.filter(w => statusK(w) === kamusF) : list0;
   const grup = {}; list.forEach(w => (grup[hurufAwal(w)] = grup[hurufAwal(w)] || []).push(w));
   const huruf = Object.keys(grup);
   const sid = ROLE === 'murid' ? ME.sid : null, p = sid ? prog(sid) : null;
@@ -935,11 +941,16 @@ function viewKamus() {
   say(`${KAMUS_DARI ? '<button class="o sm" id="kKembali" style="margin-bottom:8px">‹ Kembali ke materi</button>' : ''}<div class="r" style="margin-bottom:8px"><input id="kQ" type="search" placeholder="Cari kata atau arti…" value="${esc(kamusQ)}" aria-label="Cari"></div>
     <select id="kM" style="margin-bottom:8px"><option value="">Semua materi</option>${materiTampil().map(m => `<option value="${m.id}" ${m.id === kamusM ? 'selected' : ''}>${esc(m.judul)}</option>`).join('')}</select>
     <div class="mu">${semua.length} kosakata, urut huruf hijaiyyah${p ? ` · ${hafal} sudah hafal <span class="dot ok" style="display:inline-block"></span>` : ''} · ketuk kata untuk mendengar 🔊</div>
+    ${p0 ? `<label style="margin-top:8px">Tampilkan</label><div class="chips" id="kF">${[['', `Semua (${list0.length})`], ['hafal', `<span class="dot ok" style="display:inline-block"></span> Sudah hafal (${hitF.hafal})`], ['sedang', `<span class="dot no" style="display:inline-block"></span> Sedang dihafal (${hitF.sedang})`], ['belum', `<span class="dot" style="display:inline-block"></span> Belum dilatih (${hitF.belum})`]].map(([v, n]) => `<button data-f="${v}" class="${v === kamusF ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <div class="mu" style="margin-top:4px">Sudah hafal = benar minimal 2 kali di latihan dan jawaban terakhir benar.</div>
+      ${hitF.sedang + hitF.belum ? '<button class="w100" id="kLatBelum" style="margin-top:8px">✏️ Latihan kata yang belum hafal</button>' : ''}` : ''}
     <div class="r" style="margin:8px 0">${ROLE === 'guru' ? '<button class="o sm" id="kTambah">+ Tambah kata</button>' : ''}<button class="o sm" id="kWord" ${list.length ? '' : 'disabled'}>⬇️ Unduh Word</button></div>
     ${huruf.length > 1 ? `<div class="huruf">${huruf.map(h => `<button data-h="${h}">${h}</button>`).join('')}</div>` : ''}
-    <div id="kList">${huruf.map(h => `<div class="hh ar" id="h-${h}">${h}</div><div class="c" style="padding:4px 10px">${daftarKataHtml(grup[h], sid)}</div>`).join('') || `<div class="empty">${q || kamusM ? 'Tidak ada yang cocok.' : 'Belum ada kosakata.'}</div>`}</div>`);
+    <div id="kList">${huruf.map(h => `<div class="hh ar" id="h-${h}">${h}</div><div class="c" style="padding:4px 10px">${daftarKataHtml(grup[h], sid)}</div>`).join('') || `<div class="empty">${kamusF === 'hafal' && !q ? 'Belum ada kata yang sudah hafal. Ayo latihan! 💪' : kamusF && !q ? 'Tidak ada kata di kelompok ini. 🎉' : q || kamusM ? 'Tidak ada yang cocok.' : 'Belum ada kosakata.'}</div>`}</div>`);
   $('#kQ').oninput = e => { kamusQ = e.target.value; const pos = e.target.selectionStart; viewKamus(); const i = $('#kQ'); i.focus(); try { i.setSelectionRange(pos, pos); } catch (er) { } };
   $('#kM').onchange = e => { kamusM = e.target.value; viewKamus(); };
+  $$('#kF button').forEach(b => b.onclick = () => { kamusF = b.dataset.f; viewKamus(); });
+  if ($('#kLatBelum')) $('#kLatBelum').onclick = () => { keTab('latihan'); viewLatihanAwal({ sumber: 'belum' }); };
   if ($('#kKembali')) $('#kKembali').onclick = () => {
     const d = KAMUS_DARI; kamusQ = '';
     keTab('materi'); viewMateriDetail(d.id); setTimeout(() => window.scrollTo(0, d.y), 30);
