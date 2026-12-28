@@ -1,5 +1,5 @@
 // Service worker: aplikasi bisa dipasang di HP dan tampilan tetap terbuka saat offline.
-const CACHE = 'arab-v31';
+const CACHE = 'arab-v32';
 const FILES = ['./', './index.html', './app.js', './dasar.js', './config.js', './manifest.json', './icon-192.png', './icon-512.png', './amiri-400.woff2', './amiri-700.woff2'];
 const TETAP = ['amiri-400.woff2', 'amiri-700.woff2']; // jarang berubah: ambil dari simpanan dulu
 

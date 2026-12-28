@@ -18,6 +18,11 @@ const fmtTgl = s => { if (!s) return ''; const d = new Date(s + 'T00:00:00'); re
 const fmtWaktu = t => { const d = new Date(t); return `${d.getDate()} ${BULAN[d.getMonth()]} ${d.getFullYear()}, ${pad(d.getHours())}.${pad(d.getMinutes())}`; };
 const acak = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const AR_RE = /[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]/g;
+// Jenis baris: 'a' = Arab saja, 'c' = campuran (penjelasan Latin berisi kata Arab), 'l' = Latin
+const jenisBaris = s => { const a = (String(s).match(/[\u0621-\u064A\u0671-\u06D3]/g) || []).length, l = (String(s).match(/[A-Za-z]/g) || []).length; return a && l >= 3 ? 'c' : a ? 'a' : 'l'; };
+// Bungkus setiap potongan Arab dalam teks Latin agar huruf & arahnya rapi
+const RE_RUN_AR = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+(?:[\s\u00A0]+[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+)*/g;
+const bungkusArab = html => html.replace(new RegExp('\\(\\s*(' + RE_RUN_AR.source + ')\\s*\\)|(' + RE_RUN_AR.source + ')', 'g'), (_, a, b) => `<span class="arin" dir="rtl">${a ? '(' + tandaiKata(a) + ')' : tandaiKata(b)}</span>`);
 const banyakArab = s => { const a = (String(s).match(AR_RE) || []).length, l = (String(s).match(/[A-Za-z]/g) || []).length; return a > 0 && a >= l; };
 
 function toast(t) {
@@ -144,7 +149,7 @@ document.addEventListener('click', e => {
   if (b) { e.stopPropagation(); ucap(b.dataset.ucap, b.dataset.pelan); return; }
   const kw = e.target.closest('.isi .kw');
   if (kw && KATA.some(w => w.id === kw.dataset.kw)) { e.stopPropagation(); bukaKataDariMateri(kw.dataset.kw); return; }
-  const p = e.target.closest('.isi .pa');
+  const p = e.target.closest('.isi .pa, .isi .arin');
   if (p) ucap(p.textContent);
 }, true);
 
@@ -297,7 +302,8 @@ function tandaiKata(html) {
 const RE_PEMBICARA = /^([^:：.!?؟،,]{1,24})[:：]\s+(.+)$/;
 function renderIsi(t) {
   const fmt0 = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
-  const fmtA = s => banyakArab(s) ? tandaiKata(fmt0(s)) : fmt0(s);
+  const fmtA = s => { const j = jenisBaris(s); return j === 'a' ? tandaiKata(fmt0(s)) : j === 'c' ? bungkusArab(fmt0(s)) : fmt0(s); };
+  const kelas = s => jenisBaris(s) === 'a' ? 'pa' : '';
   const out = []; let ul = null;
   // Warna setiap pembicara: urutan kemunculan nama Arab; baris terjemahan memakai warna baris Arab sebelumnya
   const spk = {}; let akhir = -1;
@@ -314,10 +320,10 @@ function renderIsi(t) {
     const l = raw.trim();
     if (!l) { tutup(); continue; }
     let m;
-    if ((m = l.match(/^#{1,3}\s+(.*)/))) { tutup(); akhir = -1; out.push(`<h3 dir="auto" class="${banyakArab(m[1]) ? 'pa ar' : ''}">${fmtA(m[1])}</h3>`); }
-    else if ((m = l.match(/^[-•*]\s+(.*)/))) { (ul = ul || []).push(`<li dir="auto" class="${banyakArab(m[1]) ? 'pa' : ''}">${fmtA(m[1])}</li>`); }
+    if ((m = l.match(/^#{1,3}\s+(.*)/))) { tutup(); akhir = -1; out.push(`<h3 dir="auto" class="${kelas(m[1]) ? 'pa ar' : ''}">${fmtA(m[1])}</h3>`); }
+    else if ((m = l.match(/^[-•*]\s+(.*)/))) { (ul = ul || []).push(`<li dir="${kelas(m[1]) ? 'rtl' : 'ltr'}" class="${kelas(m[1])}">${fmtA(m[1])}</li>`); }
     else if ((m = l.match(/^>\s?(.*)/))) { tutup(); const f = fmt(m[1], true); out.push(`<p class="tr${f.c}" dir="auto">${f.h}</p>`); }
-    else { tutup(); const f = banyakArab(l) ? fmt(l, false) : { h: fmtA(l), c: '' }; out.push(`<p dir="auto" class="${banyakArab(l) ? 'pa' : ''}${f.c}">${f.h}</p>`); }
+    else { tutup(); const f = kelas(l) ? fmt(l, false) : { h: fmtA(l), c: '' }; out.push(`<p dir="${kelas(l) ? 'rtl' : 'ltr'}" class="${kelas(l)}${f.c}">${f.h}</p>`); }
   }
   tutup();
   return out.join('') || '<div class="empty">Materi masih kosong.</div>';
@@ -1418,7 +1424,7 @@ function kalimatMateri(m) {
     const t = l.match(/^>\s?(.*)/);
     if (t) { if (cur && !cur.tr && !banyakArab(t[1])) cur.tr = bersihNama(t[1]).teks; else if (cur && cur.tr && !cur.lat && !banyakArab(t[1])) cur.lat = bersihNama(t[1]).teks; continue; }
     const isi = l.replace(/^[-•*]\s+/, '');
-    if (banyakArab(isi)) { const b = bersihNama(isi); cur = { ar: b.teks, nama: b.nama, tr: '', lat: '', mid: m.id }; out.push(cur); } else cur = null;
+    if (jenisBaris(isi) === 'a') { const b = bersihNama(isi); cur = { ar: b.teks, nama: b.nama, tr: '', lat: '', mid: m.id }; out.push(cur); } else cur = null;
   }
   return out;
 }
