@@ -282,6 +282,22 @@ details.bab summary{list-style:none;color:var(--tx);font-size:15px}details.bab s
 .cek span.ya{opacity:1;border-color:var(--ok);background:var(--okb);color:var(--ok);font-weight:700}
 table.cklist{width:100%;border-collapse:collapse;font-size:14px}table.cklist th{font-size:18px;font-weight:400;padding:4px 2px}table.cklist th div{font-size:10px;color:var(--mu)}
 table.cklist td{text-align:center;padding:8px 2px;border-top:1px solid var(--bd)}table.cklist td:first-child{text-align:start}table.cklist tbody tr{cursor:pointer}
+/* ruang, dasar, program */
+.seg.ruang button{min-height:44px;font-size:14.5px}
+.seg.ruang button.on{background:linear-gradient(135deg,var(--p),var(--p2));color:var(--pt)}
+.ikon{width:42px;height:42px;border-radius:13px;display:flex;align-items:center;justify-content:center;font-size:20px;background:var(--sel);color:var(--p);font-family:Amiri,serif;font-weight:700}
+.c.tugas{border:1.5px solid color-mix(in srgb,var(--gd) 60%,transparent);background:linear-gradient(160deg,color-mix(in srgb,var(--gd) 12%,var(--card)),var(--card))}
+.tg{display:flex;gap:10px;align-items:center;padding:10px;border-radius:14px;background:var(--card);border:1px solid var(--bd)}
+.tg.ok{border-color:var(--ok);background:var(--okb)}
+.pekan{display:flex;gap:5px;flex-wrap:nowrap}
+.pekan span{flex:1;min-width:30px;height:40px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:15px;line-height:1.1;background:var(--card);border:1px solid var(--bd)}
+.pekan span small{font-size:9px;color:var(--mu)}
+.pekan span.ok{background:var(--ok);color:#fff;border-color:var(--ok)}.pekan span.ok small{color:#fff}
+.pekan span.no{background:var(--rdb);border-color:color-mix(in srgb,var(--rd) 40%,transparent)}
+.pekan span.nanti{opacity:.45}
+.pekan span.kini{outline:2px solid var(--gd);outline-offset:1px}
+label.ckrow{display:flex;gap:10px;align-items:center;border-top:1px solid var(--bd);padding:8px 0;margin:0;font-size:15px;color:var(--tx);cursor:pointer}
+label.ckrow input{width:22px;min-height:22px;height:22px;flex:0 0 22px}
 </style>
 </head>
 <body>
@@ -296,6 +312,7 @@ table.cklist td{text-align:center;padding:8px 2px;border-top:1px solid var(--bd)
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="config.js"></script>
+<script src="dasar.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -225,7 +225,9 @@ Aturan "kosakata":
 - "arti" = arti bahasa Indonesia yang ringkas sesuai pemakaiannya di materi (boleh beberapa arti dipisah koma).`;
 
 // ---------- isi bagian Struktur sebuah materi ----------
+let TUJU_STRUKTUR = null;
 function formStruktur(m) {
+  if (!String(m.struktur || '').trim() && strukturMateri(m).bawaan) m = Object.assign({}, m, { struktur: strukturMateri(m).teks });
   bukaSheet(`<h2>🧩 Struktur: ${esc(m.judul || '')}</h2>
     <div class="step"><b>1</b><div class="g">Salin perintah untuk Claude. Teks materi ini sudah ikut di dalamnya.<br><button class="sm" id="sSalin" style="margin-top:6px">📋 Salin perintah</button></div></div>
     <div class="step"><b>2</b><div class="g">Buka aplikasi Claude, <b>tempel</b>, lalu kirim. Salin jawabannya dan tempel di bawah.<br><a class="btn o sm" href="https://claude.ai/new" target="_blank" rel="noopener" style="margin-top:6px">Buka Claude ↗</a></div></div>
@@ -375,6 +377,7 @@ function pulihkan() {
   keTab(p.tab);
   if (p.v === 'materi' && p.id) viewMateriDetail(p.id);
   else if (p.v === 'murid' && p.id) { let n = 0; const coba = () => { if (curTab !== 'murid' || live !== viewMuridList) return; if (muridById(p.id)) return viewMuridDetail(p.id); if (n++ < 30) setTimeout(coba, 200); }; coba(); }
+  else if (p.v === 'dasar' && p.id) viewDasarDetail(p.id);
   else if (p.v === 'kuisH' && p.id) viewKuisHost(p.id);
   else if (p.v === 'kuisM' && p.id) viewKuisMurid(p.id);
   else if (p.v === 'lat' && p.q && p.q.soal && p.q.i < p.q.soal.length) { Q = p.q; tampilSoal(); }
@@ -643,13 +646,17 @@ async function jalankanMurid() {
 // =================================================================
 //                              MATERI
 // =================================================================
+let RUANG = localStorage.getItem('arab-ruang') || 'pel';
+const ruangHtml = () => `<div class="seg ruang" id="mRuang" style="margin-bottom:12px"><button data-r="pel" class="${RUANG === 'pel' ? 'on' : ''}">📖 Pelajaran</button><button data-r="dasar" class="${RUANG === 'dasar' ? 'on' : ''}">🌱 Dasar Bahasa Arab</button></div>`;
+function pasangRuang() { $$('#mRuang button').forEach(b => b.onclick = () => { RUANG = b.dataset.r; localStorage.setItem('arab-ruang', RUANG); viewMateri(); }); }
 function viewMateri() {
+  if (RUANG === 'dasar') return viewDasar();
   live = viewMateri; ingat();
   const list = materiTampil(), semuaK = ROLE === 'guru' && !AKTIF && KELAS.length > 1;
   // Guru: beri tahu bila ada materi yang tidak tampil karena pilihan kelas, atau materi tanpa kelas
   const tersembunyi = ROLE === 'guru' && AKTIF ? MATERI.length - list.length : 0;
   const tanpaKelas = ROLE === 'guru' ? MATERI.filter(m => !(m.kelas || []).some(k => kelasById(k))).length : 0;
-  say(`${pengingatBayarHtml()}${ROLE === 'guru' ? `<button class="w100" id="mFoto">📷 Tambah materi dari foto</button>
+  say(`${pengingatBayarHtml()}${ruangHtml()}${ROLE === 'murid' ? tugasHariIniHtml() : ''}${ROLE === 'guru' ? `<button class="o w100" id="mProgram" style="margin-bottom:8px">📅 Program belajar harian & pekanan</button><button class="w100" id="mFoto">📷 Tambah materi dari foto</button>
       <button class="o w100" id="mBaru" style="margin:8px 0 12px">✍️ Tulis materi sendiri</button>
       ${tersembunyi ? `<div class="c" style="border-color:var(--wn)"><div class="mu">Menampilkan materi <b>${esc(namaKelas(AKTIF))}</b> saja. ${tersembunyi} materi lain ada di kelas lain${tanpaKelas ? ' atau belum punya kelas' : ''}.</div><button class="o sm" id="mSemua" style="margin-top:6px">Tampilkan semua kelas</button></div>` : ''}
       ${!tersembunyi && tanpaKelas && KELAS.length ? `<div class="c" style="border-color:var(--wn)"><div class="mu">⚠️ ${tanpaKelas} materi belum punya kelas, sehingga <b>belum terlihat oleh murid</b>. Buka materinya → ✏️ Ubah → pilih kelas.</div></div>` : ''}` : ''}
@@ -660,8 +667,221 @@ function viewMateri() {
     }).join('') || `<div class="empty">${ROLE === 'guru' ? 'Belum ada materi. Ketuk <b>📷 Tambah materi dari foto</b>.' : 'Guru belum menambahkan materi.'}</div>`}</div>`);
   $$('#app .row[data-id]').forEach(r => r.onclick = e => { if (!e.target.closest('.geser')) viewMateriDetail(r.dataset.id); });
   if (ROLE === 'guru') pasangGeser($('#mList'), simpanUrutMateri);
-  if (ROLE === 'guru') { $('#mFoto').onclick = () => viewImpor(); $('#mBaru').onclick = () => editMateri(null); if ($('#mSemua')) $('#mSemua').onclick = () => pilihKelas(''); }
+  if (ROLE === 'guru') { $('#mFoto').onclick = () => viewImpor(); $('#mBaru').onclick = () => editMateri(null); if ($('#mSemua')) $('#mSemua').onclick = () => pilihKelas(''); $('#mProgram').onclick = () => viewProgram(); }
+  pasangRuang(); pasangTugas();
 }
+// =================================================================
+//                    DASAR BAHASA ARAB (ruang terpisah)
+// =================================================================
+const DASAR_ = () => window.DASAR || [];
+const hasilDasar = id => ROLE === 'murid' ? HASIL.filter(h => h.sid === ME.sid && h.mid === 'dasar:' + id) : [];
+function viewDasar() {
+  live = viewDasar; ingat();
+  const ds = DASAR_();
+  say(`${ruangHtml()}<div class="c" style="background:linear-gradient(135deg,color-mix(in srgb,var(--gd) 18%,var(--card)),var(--card))"><h2>🌱 Dasar Bahasa Arab</h2>
+      <div class="mu">Pondasi untuk pemula: huruf, harakat, jenis kata, kata ganti, kata tanya, dan ungkapan sehari-hari. Pelajari berurutan, satu bagian sehari cukup. Setiap bagian punya kuis singkat.</div>
+      ${ROLE === 'murid' ? `<div class="bar" style="margin-top:8px"><i style="width:${ds.length ? ds.filter(d => hasilDasar(d.id).length).length / ds.length * 100 : 0}%"></i></div><div class="mu">${ds.filter(d => hasilDasar(d.id).length).length} dari ${ds.length} bagian selesai</div>` : ''}</div>
+    <div class="c">${ds.map((d, i) => { const h = hasilDasar(d.id), best = h.length ? Math.max(...h.map(x => x.nilai)) : null;
+      return `<div class="row" data-d="${d.id}"><div class="ikon f0">${esc(d.ikon)}</div><div class="g"><b>${i + 1}. ${esc(d.judul)}</b><div class="mu">${esc(d.pengantar).slice(0, 70)}…</div></div>${best != null ? `<span class="tag ok">✓ ${best}</span>` : '<span class="mu">›</span>'}</div>`; }).join('')}</div>`);
+  pasangRuang();
+  $$('[data-d]').forEach(r => r.onclick = () => viewDasarDetail(r.dataset.d));
+}
+function viewDasarDetail(id) {
+  const ds = DASAR_(), i = ds.findIndex(d => d.id === id), d = ds[i]; if (!d) return viewDasar();
+  live = () => viewDasarDetail(id); ingat('dasar', id);
+  say(`<button class="o sm" id="back">‹ Dasar Bahasa Arab</button>
+    <h2 style="margin-top:10px">${esc(d.ikon)} ${esc(d.judul)}</h2><div class="mu" style="margin-bottom:8px">${esc(d.pengantar)} 🔊 Ketuk baris Arab untuk mendengar.</div>
+    <div class="c isi">${renderIsi(d.isi)}</div>
+    ${(d.latih || []).length >= 4 ? '<button class="w100" id="dKuis">✏️ Kuis singkat</button>' : ''}
+    <div class="r" style="margin-top:8px">${i > 0 ? '<button class="o" id="dPrev">‹ Sebelumnya</button>' : ''}${i < ds.length - 1 ? '<button class="o" id="dNext">Berikutnya ›</button>' : ''}</div>`);
+  $('#back').onclick = () => viewDasar();
+  if ($('#dKuis')) $('#dKuis').onclick = () => kuisDasar(d);
+  if ($('#dPrev')) $('#dPrev').onclick = () => viewDasarDetail(ds[i - 1].id);
+  if ($('#dNext')) $('#dNext').onclick = () => viewDasarDetail(ds[i + 1].id);
+}
+function kuisDasar(d) {
+  live = null; ingat();
+  const L = d.latih, soal = acak(L).slice(0, Math.min(8, L.length)).map(([ar, arti]) => {
+    const lain = acak(L.filter(x => x[1] !== arti).map(x => x[1])).filter((v, i, a) => a.indexOf(v) === i).slice(0, 3);
+    return { ar, opsi: acak([arti, ...lain]), jawab: arti };
+  });
+  const st = { i: 0, benar: 0 };
+  const tampil = () => {
+    const q = soal[st.i];
+    if (!q) return akhir();
+    say(`<div class="r" style="align-items:center;margin-bottom:8px"><div class="bar"><i style="width:${st.i / soal.length * 100}%"></i></div><span class="f0 mu">${st.i + 1}/${soal.length}</span><button class="o sm f0" id="qStop">Berhenti</button></div>
+      <div class="soal"><div class="mu">${esc(d.judul)} · Apa bacaan / artinya?</div><div class="q ar">${esc(q.ar)}</div>${tombolUcap(q.ar)}</div>
+      <div class="opsi" id="qOpsi">${q.opsi.map((o, i) => `<button data-i="${i}">${esc(o)}</button>`).join('')}</div><div id="qInfo"></div>`);
+    $('#qStop').onclick = () => viewDasarDetail(d.id);
+    $$('#qOpsi button').forEach(b => b.onclick = () => {
+      const ok = q.opsi[+b.dataset.i] === q.jawab; if (ok) st.benar++;
+      $$('#qOpsi button').forEach(x => { x.disabled = true; x.style.opacity = 1; if (q.opsi[+x.dataset.i] === q.jawab) x.classList.add('benar'); });
+      if (!ok) b.classList.add('salah');
+      bunyi(ok ? 'benar' : 'salah');
+      $('#qInfo').innerHTML = `<button class="w100" id="qLanjut" style="margin-top:10px">${st.i + 1 < soal.length ? 'Lanjut →' : 'Lihat hasil'}</button>`;
+      $('#qLanjut').onclick = () => { st.i++; tampil(); };
+    });
+  };
+  const akhir = async () => {
+    const nilai = Math.round(st.benar / soal.length * 100);
+    setTimeout(() => bunyi('selesai'), 300);
+    say(`<div class="c" style="text-align:center"><div class="mu">🌱 ${esc(d.judul)}</div><div style="font-size:56px;font-weight:800;color:var(--p)">${nilai}</div><div>${st.benar} dari ${soal.length} benar</div>
+      <div class="mu" id="qSimpan" style="margin-top:6px">${ROLE === 'murid' ? 'Menyimpan hasil…' : 'Mode coba guru: hasil tidak disimpan.'}</div></div>
+      <div class="r"><button class="o" id="dUlang">🔁 Ulangi</button><button id="dKembali">Kembali ke materi</button></div>`);
+    $('#dUlang').onclick = () => kuisDasar(d); $('#dKembali').onclick = () => viewDasarDetail(d.id);
+    if (ROLE !== 'murid') return;
+    const data = { sid: ME.sid, uid: ME.uid, t: Date.now(), mode: 'dasar', sumber: 'Dasar: ' + d.judul, benar: st.benar, total: soal.length, nilai, salah: [], mid: 'dasar:' + d.id };
+    try { try { await fb.db.collection('hasil').doc().set(data); } catch (e) { delete data.mid; await fb.db.collection('hasil').doc().set(data); } if ($('#qSimpan')) $('#qSimpan').textContent = 'Hasil tersimpan ✓'; }
+    catch (e) { if ($('#qSimpan')) $('#qSimpan').textContent = 'Gagal menyimpan: ' + errTeks(e); }
+  };
+  tampil();
+}
+
+// =================================================================
+//          PROGRAM BELAJAR HARIAN & PEKANAN (disusun untuk ibu-ibu)
+// =================================================================
+// kelas.program = { aktif, mulai:'YYYY-MM-DD', bab:[mid,...] (satu bab per pekan), hari:[7 jenis tugas], menit }
+const TUGAS = {
+  baca: { i: '📖', n: 'Baca & dengarkan percakapan', d: 'Buka materi, ketuk setiap kalimat untuk mendengar, ikuti pelan-pelan.' },
+  kartu: { i: '🃏', n: 'Hafalan kartu kosakata', d: 'Kenali kosakata pelajaran pekan ini dengan kartu hafalan.' },
+  tebak: { i: '🔤', n: 'Latihan kosakata', d: 'Tebak arti dan tebak kata Arab dari pelajaran pekan ini.' },
+  kalimat: { i: '🧩', n: 'Lengkapi kalimat', d: 'Isi kata yang hilang dalam kalimat percakapan.' },
+  bicara: { i: '🗣️', n: 'Latihan bicara', d: 'Peragakan percakapan dengan suara.' },
+  struktur: { i: '📐', n: 'Pelajari struktur', d: 'Baca bagian struktur (pola kalimat) pelajaran pekan ini.' },
+  ulang: { i: '🔁', n: 'Murajaah & dasar', d: 'Ulangi kata yang belum hafal, lalu satu bagian Dasar Bahasa Arab.' },
+  libur: { i: '🌙', n: 'Libur / istirahat', d: 'Tidak ada tugas. Boleh dengarkan ulang percakapan.' },
+};
+const HARIAN_BAWAAN = ['baca', 'kartu', 'tebak', 'kalimat', 'bicara', 'struktur', 'ulang'];
+const tglDari = t => tglStr(new Date(t));
+const selisihHari = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / HARI_MS);
+const tambahHari = (a, n) => { const d = new Date(a + 'T12:00:00'); d.setDate(d.getDate() + n); return tglStr(d); };
+function programKelas(kid) { const k = kelasById(kid); return k && k.program && k.program.aktif ? k.program : null; }
+// Posisi hari ini dalam program: pekan ke-w (0..), hari ke-h (0..6)
+function posisiProgram(pr, tgl) {
+  const n = selisihHari(pr.mulai, tgl || today());
+  if (n < 0) return { belum: true, n };
+  const w = Math.floor(n / 7), h = n % 7;
+  return { w, h, n, mid: (pr.bab || [])[w] || null, selesai: w >= (pr.bab || []).length, awalPekan: tambahHari(pr.mulai, w * 7) };
+}
+function tugasSelesai(sid, tugas, mid, tgl) {
+  const hs = HASIL.filter(h => h.sid === sid && tglDari(h.t) === tgl), b = (PROG[sid] || {}).b || {};
+  const dibaca = key => String((b[key] || [])[2] || '').split(',').includes(tgl);
+  const m = MATERI.find(x => x.id === mid);
+  const milik = h => h.mid ? h.mid === mid : m && String(h.sumber || '').startsWith(String(m.judul || '').trim());
+  switch (tugas) {
+    case 'baca': return dibaca(mid);
+    case 'struktur': return dibaca('s:' + mid);
+    case 'kartu': return hs.some(h => h.mode === 'kartu' && milik(h));
+    case 'tebak': return hs.some(h => ['campur', 'arti', 'kata', 'lain', 'mashdar', 'amr'].includes(h.mode) && milik(h));
+    case 'kalimat': return hs.some(h => h.mode === 'kalimat' && milik(h));
+    case 'bicara': return hs.some(h => h.mode === 'bicara' && milik(h));
+    case 'ulang': return hs.some(h => h.mode === 'dasar' || String(h.sumber || '').startsWith('Kata yang belum hafal'));
+    case 'libur': return true;
+  }
+  return false;
+}
+// Kotak 7 hari pekan berjalan untuk satu murid
+function pekanMurid(sid, pr, pos) {
+  return Array.from({ length: 7 }, (_, h) => {
+    const tgl = tambahHari(pos.awalPekan, h), tugas = (pr.hari || HARIAN_BAWAAN)[h];
+    const nanti = tgl > today();
+    return { tgl, tugas, nanti, ok: !nanti && pos.mid && tugasSelesai(sid, tugas, pos.mid, tgl), kini: tgl === today() };
+  });
+}
+const kotakPekanHtml = hs => `<div class="pekan">${hs.map((x, i) => `<span class="${x.kini ? 'kini ' : ''}${x.ok ? 'ok' : x.nanti ? 'nanti' : 'no'}" title="${HARI[new Date(x.tgl + 'T12:00:00').getDay()]} · ${TUGAS[x.tugas].n}">${x.ok ? '✓' : TUGAS[x.tugas].i}<small>${i + 1}</small></span>`).join('')}</div>`;
+function tugasHariIniHtml() {
+  const pr = programKelas(KID); if (!pr) return '';
+  const pos = posisiProgram(pr);
+  if (pos.belum) return `<div class="c tugas"><h2>📅 Program belajar</h2><div class="mu">Program dimulai ${fmtTgl(pr.mulai)}. Sampai jumpa! 🤲</div></div>`;
+  if (pos.selesai || !pos.mid) return `<div class="c tugas"><h2>📅 Program belajar</h2><div class="mu">Alhamdulillah, semua pelajaran program sudah dilalui 🎉. Teruskan murajaah di Latihan dan Dasar Bahasa Arab.</div></div>`;
+  const m = MATERI.find(x => x.id === pos.mid), tugas = (pr.hari || HARIAN_BAWAAN)[pos.h], T = TUGAS[tugas];
+  const ok = tugasSelesai(ME.sid, tugas, pos.mid, today()), cek = m ? cekBab(ME.sid, m, HASIL.filter(h => h.sid === ME.sid)) : null;
+  const hs = pekanMurid(ME.sid, pr, pos);
+  const dasar = DASAR_()[pos.w % Math.max(DASAR_().length, 1)];
+  return `<div class="c tugas"><div class="r" style="align-items:center"><h2 class="g" style="margin:0">📅 Tugas hari ini</h2><span class="f0 mu">Pekan ${pos.w + 1} · hari ${pos.h + 1}</span></div>
+      <div class="mu" style="margin:2px 0 8px">${esc(m ? m.judul : 'Pelajaran')} · ± ${pr.menit || 10} menit</div>
+      <div class="tg ${ok ? 'ok' : ''}"><div class="ikon">${ok ? '✅' : T.i}</div><div class="g"><b>${T.n}</b><div class="mu">${T.d}${tugas === 'ulang' && dasar ? ` Dasar pekan ini: <b>${esc(dasar.judul)}</b>.` : ''}</div></div>
+        ${tugas !== 'libur' ? `<button class="${ok ? 'o ' : ''}sm f0" id="tMulai">${ok ? 'Ulangi' : 'Mulai'}</button>` : ''}</div>
+      ${ok && tugas !== 'libur' ? '<div class="mu" style="margin-top:6px">MasyaAllah, tugas hari ini selesai! 🌟</div>' : ''}
+      <label style="margin-top:10px">Pekan ini</label>${kotakPekanHtml(hs)}
+      ${cek ? `<label>Target pekan: tuntas ${esc(m.judul)}</label><div class="cek">${CEK.map(([k, e, n]) => cek.ada[k] ? `<span class="${cek.c[k] ? 'ya' : ''}">${e} ${n}${cek.c[k] ? ' ✓' : ''}</span>` : '').join('')}</div>
+        <div class="mu" style="margin-top:4px">🔤 Kosakata hafal ${cek.hafal}/${cek.kata}</div>` : ''}
+    </div>`;
+}
+function jalankanTugas(tugas, mid) {
+  const keLat = () => { curTab = 'latihan'; $$('#navIn button').forEach(b => b.classList.toggle('on', b.dataset.t === 'latihan')); };
+  if (tugas === 'baca') return viewMateriDetail(mid);
+  if (tugas === 'struktur') { TUJU_STRUKTUR = mid; return viewMateriDetail(mid); }
+  if (tugas === 'ulang') { const pr = programKelas(KID), pos = posisiProgram(pr), d = DASAR_()[pos.w % Math.max(DASAR_().length, 1)];
+    const p = prog(ME.sid); if (kataTampil().filter(w => !dikuasai(p[w.id])).length >= 4) { keLat(); LAT.sumber = 'belum'; LAT.tipe = 'campur'; LAT.n = 10; return mulaiLatihan(); }
+    RUANG = 'dasar'; return d ? viewDasarDetail(d.id) : viewDasar(); }
+  keLat(); LAT.sumber = 'm:' + mid; LAT.n = 10;
+  if (tugas === 'kartu') LAT.tipe = 'kartu';
+  else if (tugas === 'tebak') LAT.tipe = 'campur';
+  else if (tugas === 'kalimat') LAT.tipe = 'kalimat';
+  else if (tugas === 'bicara') { LAT.tipe = 'bicara'; return pilihPeran(mid); }
+  mulaiLatihan();
+}
+function pasangTugas() {
+  if (!$('#tMulai')) return;
+  const pr = programKelas(KID), pos = posisiProgram(pr);
+  $('#tMulai').onclick = () => jalankanTugas((pr.hari || HARIAN_BAWAAN)[pos.h], pos.mid);
+}
+// Guru: atur program & lihat laporan pekan
+function viewProgram() {
+  live = viewProgram; ingat();
+  if (!AKTIF) {
+    say(`<button class="o sm" id="back">‹ Materi</button><h2 style="margin-top:10px">📅 Program belajar</h2><div class="c"><div class="mu">Pilih kelas dulu. Setiap kelas punya program sendiri.</div>${urutKelas().map(k => `<div class="row" data-k="${k.id}"><div class="g"><b>${esc(k.nama)}</b><div class="mu">${k.program && k.program.aktif ? 'Program berjalan sejak ' + fmtTgl(k.program.mulai) : 'Belum ada program'}</div></div><span class="mu">›</span></div>`).join('') || '<div class="empty">Belum ada kelas.</div>'}</div>`);
+    $('#back').onclick = () => keTab('materi');
+    $$('[data-k]').forEach(r => r.onclick = () => { pilihKelas(r.dataset.k); viewProgram(); });
+    return;
+  }
+  const k = kelasById(AKTIF) || {}, pr0 = k.program || {};
+  const mats = materiTampil();
+  const P = { mulai: pr0.mulai || today(), bab: (pr0.bab || []).filter(id => mats.some(m => m.id === id)), hari: (pr0.hari || HARIAN_BAWAAN).slice(0, 7), menit: pr0.menit || 10 };
+  if (!pr0.bab) P.bab = mats.map(m => m.id);
+  const aktif = !!pr0.aktif, pos = aktif ? posisiProgram(pr0) : null;
+  const ms = muridUntuk(AKTIF);
+  const laporan = aktif && pos && !pos.belum && pos.mid ? ms.map(x => ({ x, hs: pekanMurid(x.id, pr0, pos), cek: cekBab(x.id, MATERI.find(m => m.id === pos.mid) || {}, HASIL.filter(h => h.sid === x.id)) })) : [];
+  say(`<button class="o sm" id="back">‹ Materi</button><h2 style="margin-top:10px">📅 Program belajar · ${esc(k.nama || '')}</h2>
+    ${aktif && pos ? `<div class="c"><h2>📊 Pekan ini</h2>
+      ${pos.belum ? `<div class="mu">Program dimulai ${fmtTgl(pr0.mulai)}.</div>` : pos.selesai || !pos.mid ? '<div class="mu">Semua bab program sudah dilalui. Tambahkan bab atau buat program baru.</div>' : `
+      <div class="mu">Pekan ${pos.w + 1}: <b>${esc((MATERI.find(m => m.id === pos.mid) || {}).judul || '')}</b> · hari ${pos.h + 1} (${TUGAS[P.hari[pos.h]].i} ${TUGAS[P.hari[pos.h]].n})</div>
+      <div class="mu" style="margin:4px 0 8px">${laporan.filter(r => r.hs.find(h => h.kini).ok).length} dari ${laporan.length} murid sudah mengerjakan tugas hari ini</div>
+      ${laporan.map(r => `<div class="row" data-id="${r.x.id}" style="flex-wrap:wrap"><div class="g" style="min-width:110px"><b>${esc(r.x.nama)}</b><div class="mu">${r.hs.filter(h => h.ok && h.tugas !== 'libur').length}/${r.hs.filter(h => !h.nanti && h.tugas !== 'libur').length} hari · bab ${r.cek.jumlahCek}/${r.cek.jumlahAda}</div></div>${kotakPekanHtml(r.hs)}</div>`).join('') || '<div class="empty">Belum ada murid.</div>'}
+      <button class="o w100" id="pWa" style="margin-top:8px">📲 Bagikan laporan pekan ke WhatsApp</button>`}</div>` : ''}
+    <div class="c"><h2>⚙️ Pengaturan program</h2>
+      <div class="mu">Disusun untuk ibu-ibu: <b>${P.menit} menit sehari</b>, <b>satu pelajaran per pekan</b>, dengan tugas harian yang berganti-ganti (membaca, menghafal, berbicara, struktur, murajaah). Ada hari libur bila perlu.</div>
+      <label>Tanggal mulai (hari ke-1)</label><input type="date" id="pMulai" value="${P.mulai}">
+      <label>Waktu belajar sehari</label><div class="chips" id="pMenit">${[10, 15, 20, 30].map(n => `<button data-v="${n}" class="${n === P.menit ? 'on' : ''}">${n} menit</button>`).join('')}</div>
+      <label>Tugas harian setiap pekan</label>
+      ${P.hari.map((t, i) => `<div class="r" style="align-items:center;margin-top:4px"><span class="f0 mu" style="width:56px">Hari ${i + 1}</span><select data-h="${i}">${Object.entries(TUGAS).map(([v, x]) => `<option value="${v}" ${v === t ? 'selected' : ''}>${x.i} ${x.n}</option>`).join('')}</select></div>`).join('')}
+      <label>Urutan pelajaran (satu per pekan)</label>
+      <div class="mu" style="margin-bottom:4px">Centang pelajaran yang masuk program.</div>
+      <div id="pBab">${mats.map(m => { const i = P.bab.indexOf(m.id); return `<label class="ckrow"><input type="checkbox" data-m="${m.id}" ${i >= 0 ? 'checked' : ''}><span class="g">${esc(m.judul)}</span><span class="mu f0">${i >= 0 ? 'Pekan ' + (i + 1) : ''}</span></label>`; }).join('') || '<div class="empty">Belum ada materi untuk kelas ini.</div>'}</div>
+      <div class="mu" id="pRingkas" style="margin-top:6px"></div>
+      <button class="w100" id="pSimpan" style="margin-top:12px">${aktif ? 'Simpan perubahan' : '▶️ Mulai program'}</button>
+      ${aktif ? '<button class="o w100" id="pStop" style="margin-top:8px;color:var(--rd)">⏹ Hentikan program</button>' : ''}</div>`);
+  $('#back').onclick = () => keTab('materi');
+  $$('[data-id]').forEach(r => r.onclick = () => { keTab('murid'); viewMuridDetail(r.dataset.id); });
+  const ringkas = () => { const n = P.bab.length; $('#pRingkas').textContent = n ? `${n} pelajaran = ${n} pekan, selesai sekitar ${fmtTgl(tambahHari($('#pMulai').value || today(), n * 7 - 1))}.` : 'Belum ada pelajaran dipilih.'; };
+  ringkas();
+  $('#pMulai').onchange = ringkas;
+  $$('#pMenit button').forEach(b => b.onclick = () => { P.menit = +b.dataset.v; $$('#pMenit button').forEach(x => x.classList.toggle('on', x === b)); });
+  $$('select[data-h]').forEach(sl => sl.onchange = () => { P.hari[+sl.dataset.h] = sl.value; });
+  $$('#pBab input').forEach(c => c.onchange = () => { P.bab = mats.filter(m => $(`#pBab input[data-m="${m.id}"]`).checked).map(m => m.id); $$('#pBab label').forEach(l => { const id = l.querySelector('input').dataset.m, i = P.bab.indexOf(id); l.querySelector('.f0').textContent = i >= 0 ? 'Pekan ' + (i + 1) : ''; }); ringkas(); });
+  $('#pSimpan').onclick = async () => {
+    if (!P.bab.length) return toast('Pilih minimal satu pelajaran');
+    const program = { aktif: true, mulai: $('#pMulai').value || today(), bab: P.bab, hari: P.hari, menit: P.menit };
+    try { await fb.db.collection('kelas').doc(AKTIF).set({ program }, { merge: true }); toast(aktif ? 'Program disimpan' : 'Program dimulai'); } catch (e) { toast(errTeks(e)); }
+  };
+  if ($('#pStop')) $('#pStop').onclick = async () => { if (!confirm('Hentikan program untuk kelas ini? Tugas harian tidak tampil lagi di HP murid.')) return; try { await fb.db.collection('kelas').doc(AKTIF).set({ program: Object.assign({}, pr0, { aktif: false }) }, { merge: true }); toast('Program dihentikan'); } catch (e) { toast(errTeks(e)); } };
+  if ($('#pWa')) $('#pWa').onclick = () => {
+    const m = MATERI.find(x => x.id === pos.mid) || {};
+    bukaWA(`*📅 Laporan pekan ${pos.w + 1} · ${k.nama}*\n${m.judul || ''}\n\n` + laporan.map(r => `${r.x.nama}: ${r.hs.map(h => h.nanti ? '▫️' : h.ok ? '✅' : '⬜').join('')} (${r.hs.filter(h => h.ok && h.tugas !== 'libur').length} hari)`).join('\n') + `\n\nHari 1–7: ${P.hari.map(t => TUGAS[t].i).join(' ')}`);
+  };
+}
+
 // Geser baris (sentuh atau tetikus) lewat pegangan ⠿ untuk mengubah urutan
 function pasangGeser(box, selesai) {
   if (!box) return;
@@ -717,8 +937,18 @@ const CATAT_BACA = {};
 function catatBaca(mid) {
   if (ROLE !== 'murid' || !ME.sid || CATAT_BACA[mid] && Date.now() - CATAT_BACA[mid] < 30 * 60000) return;
   CATAT_BACA[mid] = Date.now();
-  const lama = ((PROG[ME.sid] || {}).b || {})[mid] || [0, 0];
-  fb.db.collection('progres').doc(ME.sid).set({ b: { [mid]: [lama[0] + 1, Date.now()] }, t: Date.now() }, { merge: true }).catch(() => { });
+  const lama = ((PROG[ME.sid] || {}).b || {})[mid] || [0, 0, ''];
+  const hari = [...new Set([today(), ...String(lama[2] || '').split(',').filter(Boolean)])].slice(0, 40).join(',');
+  const nilai = [lama[0] + 1, Date.now(), hari];
+  PROG[ME.sid] = PROG[ME.sid] || {}; PROG[ME.sid].b = Object.assign({}, PROG[ME.sid].b, { [mid]: nilai });
+  fb.db.collection('progres').doc(ME.sid).set({ b: { [mid]: nilai }, t: Date.now() }, { merge: true }).catch(() => { });
+}
+// Struktur bawaan untuk Pelajaran 17, 18, 24 bila guru belum mengisinya
+function nomorPelajaran(m) { const x = String(m.judul || '').match(/pelajaran\s*(\d+)/i); return x ? +x[1] : null; }
+function strukturMateri(m) {
+  if (String(m.struktur || '').trim()) return { teks: m.struktur, bawaan: false };
+  const b = (window.STRUKTUR_BAWAAN || {})[nomorPelajaran(m)];
+  return b ? { teks: b, bawaan: true } : { teks: '', bawaan: false };
 }
 function viewMateriDetail(id) {
   live = () => viewMateriDetail(id); ingat('materi', id);
@@ -732,7 +962,7 @@ function viewMateriDetail(id) {
     ${ROLE === 'guru' ? `<div class="r" style="margin-bottom:10px"><button class="o sm" id="mEdit">✏️ Ubah</button><button class="o sm" id="mTambah">📷 Tambah dari foto</button></div>` : ''}
     <div class="mu" style="margin-bottom:4px">🔊 Ketuk kalimat Arab untuk mendengar pengucapannya. Ketuk sebuah kata untuk membuka artinya di kamus.</div>
     <div class="c isi">${renderIsi(m.isi)}</div>${infoSuaraHtml()}
-    ${String(m.struktur || '').trim() ? `<div class="c"><h2>🧩 Struktur</h2><div class="isi">${renderIsi(m.struktur)}</div>${ROLE === 'guru' ? '<button class="o sm" id="mStr" style="margin-top:6px">✏️ Ubah struktur</button>' : ''}</div>`
+    ${strukturMateri(m).teks ? `<div class="c" id="mStrKartu"><h2>🧩 Struktur</h2>${strukturMateri(m).bawaan && ROLE === 'guru' ? '<div class="mu" style="margin-bottom:6px">Struktur bawaan aplikasi untuk pelajaran ini (sudah terlihat oleh murid). Ketuk ✏️ untuk mengubah atau menyimpannya.</div>' : ''}<div class="isi">${renderIsi(strukturMateri(m).teks)}</div>${ROLE === 'guru' ? '<button class="o sm" id="mStr" style="margin-top:6px">✏️ Ubah struktur</button>' : ''}</div>`
       : ROLE === 'guru' ? `<div class="c"><h2>🧩 Struktur</h2><div class="mu">Belum ada penjelasan struktur (kaidah & pola kalimat) untuk materi ini.</div><button class="w100" id="mStr" style="margin-top:8px">+ Tambah struktur</button></div>` : ''}
     ${videoMateri(m).length || ROLE === 'guru' ? `<div class="c"><h2>🎬 Video (${videoMateri(m).length})</h2>
       <div id="mVid">${videoMateri(m).map(videoHtml).join('') || '<div class="mu">Belum ada video untuk materi ini.</div>'}</div>
@@ -743,6 +973,12 @@ function viewMateriDetail(id) {
       <div id="mKata">${daftarKataHtml(kata, ROLE === 'murid' ? ME.sid : null)}</div></div>`);
   $('#back').onclick = () => { live = viewMateri; viewMateri(); };
   pasangKlikKata('#mKata');
+  // Struktur terlihat di layar = sudah dipelajari (untuk tugas harian)
+  if (ROLE === 'murid' && $('#mStrKartu') && window.IntersectionObserver) {
+    const ob = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { catatBaca('s:' + id); ob.disconnect(); } }, { threshold: .3 });
+    ob.observe($('#mStrKartu'));
+  }
+  if (TUJU_STRUKTUR === id && $('#mStrKartu')) { TUJU_STRUKTUR = null; setTimeout(() => $('#mStrKartu').scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }
   const keLatihan = () => { curTab = 'latihan'; $$('#navIn button').forEach(b => b.classList.toggle('on', b.dataset.t === 'latihan')); };
   if ($('#mKal')) $('#mKal').onclick = () => { keLatihan(); LAT.sumber = 'm:' + id; LAT.tipe = 'kalimat'; mulaiLatihan(); };
   if ($('#mBicara')) $('#mBicara').onclick = () => { keLatihan(); LAT.sumber = 'm:' + id; LAT.tipe = 'bicara'; pilihPeran(id); };
@@ -1322,6 +1558,7 @@ function pilihBicara(sumber) {
   pilihPeran(mats[0].id);
 }
 function pilihPeran(mid) {
+  live = null;
   const m = MATERI.find(x => x.id === mid); if (!m) return;
   const kal = kalimatMateri(m).filter(k => k.nama), nama = [...new Set(kal.map(k => k.nama))];
   say(`<button class="o sm" id="bKembali" style="margin-bottom:8px">‹ Kembali</button>
@@ -1337,6 +1574,7 @@ function pilihPeran(mid) {
   $('#bMulai').onclick = () => jalankanBicara(m, peran < 0 ? null : nama[peran], tulis);
 }
 function jalankanBicara(m, peranku, tulis) {
+  live = null; ingat();
   const kal = kalimatMateri(m).filter(k => k.nama), nama = [...new Set(kal.map(k => k.nama))];
   const warna = n => nama.indexOf(n) % 4;
   const giliran = k => !peranku || k.nama === peranku;
@@ -1421,7 +1659,7 @@ function jalankanBicara(m, peranku, tulis) {
 function riwayatLatihanHtml(list, maks, hapus) {
   list = [...list].sort((a, b) => b.t - a.t).slice(0, maks);
   if (!list.length) return '';
-  return `<div class="c"><h2>Latihan terakhir</h2>${list.map(h => `<div class="row" style="cursor:default"><div class="g"><b>${esc(h.sumber || '')}</b><div class="mu">${esc(h.mode === 'kuis' ? '🎮 Kuis bareng' : (TIPE[h.mode] || {}).n || h.mode)} · ${fmtWaktu(h.t)}</div></div><b style="font-size:18px">${h.nilai}</b><span class="mu">${h.benar}/${h.total}</span>${hapus ? `<button class="o sm f0 hapusH" data-h="${h.id}" aria-label="Hapus latihan ini">🗑</button>` : ''}</div>`).join('')}</div>`;
+  return `<div class="c"><h2>Latihan terakhir</h2>${list.map(h => `<div class="row" style="cursor:default"><div class="g"><b>${esc(h.sumber || '')}</b><div class="mu">${esc(TIPE_EXTRA[h.mode] || (TIPE[h.mode] || {}).n || h.mode)} · ${fmtWaktu(h.t)}</div></div><b style="font-size:18px">${h.nilai}</b><span class="mu">${h.benar}/${h.total}</span>${hapus ? `<button class="o sm f0 hapusH" data-h="${h.id}" aria-label="Hapus latihan ini">🗑</button>` : ''}</div>`).join('')}</div>`;
 }
 // Bentuk satu soal pilihan ganda; null bila pilihan pengecohnya kurang
 // Urutan calon pengecoh: level 1 acak, level 2 dari kata yang agak mirip, level 3 dari kata yang paling mirip
@@ -2119,6 +2357,7 @@ function grafikHtml(hs) {
 }
 // Hasil milik satu materi: lewat "mid", atau judul sumber yang diawali judul materi (latihan lama & kuis)
 function hasilMateri(hs, m) { const j = String(m.judul || '').trim(); return hs.filter(h => h.mid ? h.mid === m.id : j && String(h.sumber || '').startsWith(j)); }
+const TIPE_EXTRA = { dasar: '🌱 Dasar', kuis: '🎮 Kuis bareng' };
 const CEK = [['baca', '📖', 'Baca'], ['kata', '🔤', 'Kosakata'], ['kalimat', '🧩', 'Kalimat'], ['bicara', '🗣️', 'Bicara'], ['kuis', '🎮', 'Kuis']];
 function cekBab(sid, m, hs) {
   const h = hasilMateri(hs, m), b = ((PROG[sid] || {}).b || {})[m.id];

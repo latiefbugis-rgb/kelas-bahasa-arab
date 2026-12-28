@@ -141,3 +141,12 @@ Aplikasi ini hanya menyimpan teks (tanpa foto/audio), jadi untuk satu kelas pema
 
 - Huruf: [Amiri](https://github.com/aliftype/amiri), SIL Open Font License (`LICENSE-font.txt`).
 - Sistem kamus (kelengkapan kata & urutan hijaiyyah) mengikuti aplikasi *Daftar Mufradat Arab*.
+
+## Fitur tambahan (Desember 2026)
+- **Warna pembicara**: setiap tokoh dalam percakapan punya warna sendiri (nama, gelembung, dan terjemahannya).
+- **Kamus**: saring Isim / Fi'il / Harf, kelompok "➕ Di luar pelajaran", dan **📝 Banyak kata** (tulis `كِتَابٌ = buku` per baris atau ucapkan dengan 🎤).
+- **Latihan baru**: 🧩 Lengkapi kalimat (dari kalimat materi) dan 🗣️ Bicara (peragakan percakapan; HP mengenali ucapan bahasa Arab).
+- **Catatan per murid**: materi yang dibuka, latihan, kuis, dan bicara tercatat per bab; guru melihat **📚 Rincian per bab** dan **📋 Checklist per bab**.
+- **🌱 Dasar Bahasa Arab**: ruang terpisah di tab Materi (13 bagian + kuis singkat), isinya di `dasar.js`.
+- **Struktur bawaan** untuk Pelajaran 17, 18, dan 24 (dipakai selama guru belum mengisi struktur sendiri).
+- **📅 Program belajar**: satu pelajaran per pekan, tugas harian 10–30 menit (disusun untuk ibu-ibu), kotak 7 hari per murid, dan laporan pekan ke WhatsApp.
