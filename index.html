@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kelas Bahasa Arab</title>
-<meta name="theme-color" content="#7b1e2e">
+<meta name="theme-color" content="#5c1121">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="96x96" href="icon-96.png">
@@ -170,11 +170,95 @@ a.btn{display:block;text-align:center;text-decoration:none}
 .ksoal .ar,.kjaw .ar,.ksal .ar,.kdl .ar{unicode-bidi:isolate}
 .ksoal{border-top:1px solid var(--bd);padding:6px 0}.ksoal summary{cursor:pointer}.ksoal .ar{font-size:20px}
 .kjaw{border-inline-start:4px solid var(--ok);padding:6px 10px;margin:6px 0;background:var(--bg);border-radius:8px}.kjaw.no{border-color:var(--rd)}
+/* ================= TAMPILAN PREMIUM ================= */
+:root{--bg:#f5efe7;--card:#fffdfa;--tx:#24181b;--mu:#76686b;--p:#741a2c;--p2:#4b0d1a;--pt:#fff;--gd:#b98a3e;--gd2:#e8cf9a;--bd:#ebe1d6;--sel:#f6e7e3;
+  --sh:0 1px 2px rgba(74,20,32,.05),0 6px 20px rgba(74,20,32,.07);--sh2:0 10px 30px rgba(74,20,32,.16)}
+@media (prefers-color-scheme:dark){:root{--bg:#120e0f;--card:#1c1617;--tx:#f1eaea;--mu:#ab9ea0;--p:#e3889a;--p2:#b9546a;--pt:#2a0a10;--gd:#d9b26a;--gd2:#7a5a24;--bd:#2f2628;--sel:#34191f;
+  --sh:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.35);--sh2:0 10px 30px rgba(0,0,0,.5)}}
+body{background:radial-gradient(1200px 500px at 50% -120px,rgba(185,138,62,.14),transparent 70%),var(--bg);background-attachment:fixed;font-family:Amiri,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:.1px}
+main{padding-top:0}
+/* kepala aplikasi */
+header{position:relative;margin:0 -12px 16px;padding:calc(16px + env(safe-area-inset-top,0px)) 18px 20px;margin-top:calc(-1 * env(safe-area-inset-top,0px));
+  background:linear-gradient(135deg,#8a2236 0%,#5c1121 55%,#3d0914 100%);color:#fff;border-radius:0 0 26px 26px;box-shadow:0 12px 30px rgba(74,13,26,.28);overflow:hidden}
+header::before{content:"";position:absolute;inset:0;background:
+  radial-gradient(circle at 92% -20%,rgba(232,207,154,.35),transparent 45%),
+  repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 2px,transparent 2px 14px);pointer-events:none}
+header>*{position:relative}
+header .logo{flex:0 0 46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:30px;line-height:1;padding-bottom:6px;color:#3d0914;
+  background:linear-gradient(145deg,#f3dfae,#c99a4b);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 4px 12px rgba(0,0,0,.25)}
+header .ttl{flex:1;min-width:0}
+h1{font-size:19px;font-weight:800;letter-spacing:.2px;color:#fff}
+header .sub{color:rgba(255,255,255,.78);font-size:12.5px;margin-top:1px}
+#hdr select{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.28);border-radius:12px;backdrop-filter:blur(6px)}
+#hdr select option{color:#222}
+/* judul halaman */
+#app>h2:first-child,#app>h2{font-size:21px;font-weight:800;letter-spacing:.2px;margin:4px 2px 10px}
+h2{font-weight:750;letter-spacing:.1px}
+/* kartu */
+.c{border:1px solid color-mix(in srgb,var(--bd) 70%,transparent);border-radius:20px;padding:15px;box-shadow:var(--sh);margin-bottom:14px}
+.c h2{display:flex;align-items:center;gap:6px}
+/* tombol */
+button,.btn{border-radius:14px;transition:transform .12s ease,box-shadow .2s ease,background .2s ease;-webkit-tap-highlight-color:transparent}
+button:not(.o):not(.d):not(nav button):not(.chips button):not(.seg button):not(.huruf button):not(.kopsi button):not(.opsi button):not(.namalist button),.btn:not(.o){
+  background:linear-gradient(135deg,var(--p) 0%,var(--p2) 100%);box-shadow:0 4px 14px rgba(116,26,44,.25)}
+button:active:not(:disabled),.btn:active{transform:scale(.97)}
+button.o,.btn.o{background:var(--card);border:1px solid var(--bd);box-shadow:0 1px 2px rgba(0,0,0,.04)}
+button.d{background:linear-gradient(135deg,#d0473a,#a52a1f);box-shadow:0 4px 14px rgba(192,57,43,.25)}
+button.sm{border-radius:11px}
+.big2{border-radius:20px;padding:18px 16px;font-size:17px}
+.big2 small{margin-top:2px}
+/* isian */
+input,select,textarea{border-radius:13px;background:var(--card);border:1px solid var(--bd);box-shadow:inset 0 1px 2px rgba(0,0,0,.03);transition:border-color .2s,box-shadow .2s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--gd);box-shadow:0 0 0 3px color-mix(in srgb,var(--gd) 25%,transparent)}
+label{font-weight:600;letter-spacing:.2px;font-size:12px;text-transform:none}
+/* pilihan (chips) */
+.chips{gap:7px}
+.chips button{background:var(--card);border:1px solid var(--bd);border-radius:999px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.chips button.on{background:linear-gradient(135deg,var(--p),var(--p2));color:var(--pt);border-color:transparent;box-shadow:0 4px 12px rgba(116,26,44,.22)}
+.seg{border-radius:14px;background:var(--card)}
+/* baris daftar */
+.row{padding:12px 2px}
+.row .g b{font-weight:700}
+.tag{border-radius:999px;padding:2px 9px;font-weight:600}
+/* kamus */
+.huruf{background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);margin:0 -4px;padding:8px 4px}
+.huruf button{border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.05);color:var(--p)}
+.hh{color:var(--p);border-bottom:0;position:relative;padding-bottom:6px}
+.hh::after{content:"";position:absolute;right:0;bottom:0;width:100%;height:2px;background:linear-gradient(270deg,var(--gd),transparent)}
+.kr{padding:10px 2px}
+.kr .ar{color:var(--tx)}
+/* isi materi */
+.isi .pa{color:var(--tx)}
+.isi h3{color:var(--p);font-weight:800}
+.isi .tr{border-inline-start:3px solid var(--gd2)}
+/* angka ringkasan */
+.stats div{background:linear-gradient(180deg,var(--card),color-mix(in srgb,var(--bg) 60%,var(--card)));border:1px solid var(--bd);border-radius:16px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.stats b{font-size:24px;font-weight:800}
+.bar,.hbar{background:color-mix(in srgb,var(--bd) 80%,transparent)}
+.bar i{background:linear-gradient(90deg,var(--gd),var(--p))}
+/* latihan */
+.soal .q{font-size:44px}
+.opsi button{border-radius:16px;background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.kartu{border-radius:22px;box-shadow:var(--sh);border:1px solid var(--bd)}
+.kopsi>*{border-radius:16px;box-shadow:0 4px 14px rgba(0,0,0,.14)}
+/* tab bawah: kaca buram */
+nav{background:color-mix(in srgb,var(--card) 82%,transparent);backdrop-filter:saturate(1.6) blur(16px);-webkit-backdrop-filter:saturate(1.6) blur(16px);border-top:1px solid color-mix(in srgb,var(--bd) 70%,transparent);box-shadow:0 -6px 24px rgba(74,20,32,.06)}
+nav button{font-size:11.5px;gap:3px;padding:7px 2px}
+nav button b{font-size:19px;width:52px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:999px;transition:background .2s,transform .2s}
+nav button.on{color:var(--p)}
+nav button.on b{background:var(--sel);transform:translateY(-1px)}
+/* lembar & notifikasi */
+#sheet{background:rgba(20,8,12,.5);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+#sheet>div{border-radius:26px 26px 0 0;box-shadow:var(--sh2);padding-top:22px;position:relative;animation:naik .22s ease}
+#sheet>div::before{content:"";position:absolute;top:8px;left:50%;width:42px;height:5px;border-radius:3px;background:var(--bd);transform:translateX(-50%)}
+#toast span{border-radius:999px;padding:10px 16px;box-shadow:var(--sh2)}
+#kBan{border-radius:18px;background:linear-gradient(135deg,var(--p),var(--p2));box-shadow:0 10px 28px rgba(116,26,44,.4)}
+@keyframes naik{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
 </style>
 </head>
 <body>
 <main>
-  <header><div><h1>Kelas Bahasa Arab</h1><div class="sub" id="sub"></div></div><div id="hdr"></div></header>
+  <header><div class="logo ar" aria-hidden="true">ع</div><div class="ttl"><h1>Kelas Bahasa Arab</h1><div class="sub" id="sub"></div></div><div id="hdr"></div></header>
   <div id="app"><div class="empty">Memuat…</div></div>
 </main>
 <nav id="nav"><div id="navIn"></div></nav>
