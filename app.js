@@ -291,19 +291,31 @@ function tandaiKata(html) {
   });
 }
 // Isi materi: "# judul", "- butir", "> terjemahan", **tebal**, baris kosong = paragraf baru
+// Nama pembicara di awal baris percakapan, mis. "أَحْمَدُ: ..." atau "Ahmad: ..."
+const RE_PEMBICARA = /^([^:：.!?؟،,]{1,24})[:：]\s+(.+)$/;
 function renderIsi(t) {
   const fmt0 = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
-  const fmt = s => banyakArab(s) ? tandaiKata(fmt0(s)) : fmt0(s);
+  const fmtA = s => banyakArab(s) ? tandaiKata(fmt0(s)) : fmt0(s);
   const out = []; let ul = null;
+  // Warna setiap pembicara: urutan kemunculan nama Arab; baris terjemahan memakai warna baris Arab sebelumnya
+  const spk = {}; let akhir = -1;
+  const fmt = (s, tr) => {
+    const m = s.match(RE_PEMBICARA);
+    if (!m || /^https?$/i.test(m[1].trim()) || m[1].trim().split(/\s+/).length > 3) { if (!tr) akhir = -1; return { h: fmtA(s), c: '' }; }
+    let i;
+    if (tr) i = akhir; else { const k = norm(m[1]) || m[1].trim(); if (!(k in spk)) spk[k] = Object.keys(spk).length % 4; i = akhir = spk[k]; }
+    if (i < 0) return { h: fmtA(s), c: '' };
+    return { h: `<b class="spk s${i}">${esc(m[1].trim())}:</b> ${fmtA(m[2])}`, c: ' bc' + i };
+  };
   const tutup = () => { if (ul) { out.push(`<ul>${ul.join('')}</ul>`); ul = null; } };
   for (const raw of String(t || '').split('\n')) {
     const l = raw.trim();
     if (!l) { tutup(); continue; }
     let m;
-    if ((m = l.match(/^#{1,3}\s+(.*)/))) { tutup(); out.push(`<h3 dir="auto" class="${banyakArab(m[1]) ? 'pa ar' : ''}">${fmt(m[1])}</h3>`); }
-    else if ((m = l.match(/^[-•*]\s+(.*)/))) { (ul = ul || []).push(`<li dir="auto" class="${banyakArab(m[1]) ? 'pa' : ''}">${fmt(m[1])}</li>`); }
-    else if ((m = l.match(/^>\s?(.*)/))) { tutup(); out.push(`<p class="tr" dir="auto">${fmt(m[1])}</p>`); }
-    else { tutup(); out.push(`<p dir="auto" class="${banyakArab(l) ? 'pa' : ''}">${fmt(l)}</p>`); }
+    if ((m = l.match(/^#{1,3}\s+(.*)/))) { tutup(); akhir = -1; out.push(`<h3 dir="auto" class="${banyakArab(m[1]) ? 'pa ar' : ''}">${fmtA(m[1])}</h3>`); }
+    else if ((m = l.match(/^[-•*]\s+(.*)/))) { (ul = ul || []).push(`<li dir="auto" class="${banyakArab(m[1]) ? 'pa' : ''}">${fmtA(m[1])}</li>`); }
+    else if ((m = l.match(/^>\s?(.*)/))) { tutup(); const f = fmt(m[1], true); out.push(`<p class="tr${f.c}" dir="auto">${f.h}</p>`); }
+    else { tutup(); const f = banyakArab(l) ? fmt(l, false) : { h: fmtA(l), c: '' }; out.push(`<p dir="auto" class="${banyakArab(l) ? 'pa' : ''}${f.c}">${f.h}</p>`); }
   }
   tutup();
   return out.join('') || '<div class="empty">Materi masih kosong.</div>';
@@ -908,7 +920,7 @@ async function hapusVideo(mid, vid) {
 // =================================================================
 //                         KAMUS (MUFRADAT)
 // =================================================================
-let kamusQ = '', kamusM = '', kamusF = '', KAMUS_DARI = null;
+let kamusQ = '', kamusM = '', kamusF = '', kamusJ = '', KAMUS_DARI = null;
 function bukaKataDariMateri(id) {
   const w = KATA.find(x => x.id === id); if (!w) return;
   const dari = POS && POS.v === 'materi' ? { id: POS.id, y: Math.round(window.scrollY) } : null;
@@ -931,7 +943,9 @@ function viewKamus() {
   const sid0 = ROLE === 'murid' ? ME.sid : null, p0 = sid0 ? prog(sid0) : null;
   const statusK = w => { const x = p0 ? p0[w.id] : null; return dikuasai(x) ? 'hafal' : x ? 'sedang' : 'belum'; };
   if (!p0) kamusF = '';
-  const list0 = semua.filter(w => (!kamusM || (w.m || []).includes(kamusM)) && (!q || (nq && norm(w.kata + (w.lain || '') + (w.mashdar || '') + (w.amr || '')).includes(nq)) || String(w.arti).toLowerCase().includes(lq)));
+  const cocokM = w => !kamusM || (kamusM === '_luar' ? !(w.m || []).length : (w.m || []).includes(kamusM));
+  const hitJ = { isim: 0, fiil: 0, harf: 0 }; semua.filter(cocokM).forEach(w => { if (w.jenis in hitJ) hitJ[w.jenis]++; });
+  const list0 = semua.filter(w => cocokM(w) && (!kamusJ || w.jenis === kamusJ) && (!q || (nq && norm(w.kata + (w.lain || '') + (w.mashdar || '') + (w.amr || '')).includes(nq)) || String(w.arti).toLowerCase().includes(lq)));
   const hitF = { hafal: 0, sedang: 0, belum: 0 }; if (p0) list0.forEach(w => hitF[statusK(w)]++);
   const list = kamusF ? list0.filter(w => statusK(w) === kamusF) : list0;
   const grup = {}; list.forEach(w => (grup[hurufAwal(w)] = grup[hurufAwal(w)] || []).push(w));
@@ -939,22 +953,24 @@ function viewKamus() {
   const sid = ROLE === 'murid' ? ME.sid : null, p = sid ? prog(sid) : null;
   const hafal = p ? semua.filter(w => dikuasai(p[w.id])).length : 0;
   say(`${KAMUS_DARI ? '<button class="o sm" id="kKembali" style="margin-bottom:8px">‹ Kembali ke materi</button>' : ''}<div class="r" style="margin-bottom:8px"><input id="kQ" type="search" placeholder="Cari kata atau arti…" value="${esc(kamusQ)}" aria-label="Cari"></div>
-    <select id="kM" style="margin-bottom:8px"><option value="">Semua materi</option>${materiTampil().map(m => `<option value="${m.id}" ${m.id === kamusM ? 'selected' : ''}>${esc(m.judul)}</option>`).join('')}</select>
+    <select id="kM" style="margin-bottom:8px"><option value="">Semua materi</option>${materiTampil().map(m => `<option value="${m.id}" ${m.id === kamusM ? 'selected' : ''}>${esc(m.judul)}</option>`).join('')}<option value="_luar" ${kamusM === '_luar' ? 'selected' : ''}>➕ Di luar pelajaran</option></select>
+    <div class="chips" id="kJ" style="margin-bottom:8px">${[['', 'Semua jenis'], ['isim', `Isim (${hitJ.isim})`], ['fiil', `Fi'il (${hitJ.fiil})`], ['harf', `Harf (${hitJ.harf})`]].map(([v, n]) => `<button data-j="${v}" class="${v === kamusJ ? 'on' : ''}">${n}</button>`).join('')}</div>
     <div class="mu">${semua.length} kosakata, urut huruf hijaiyyah${p ? ` · ${hafal} sudah hafal <span class="dot ok" style="display:inline-block"></span>` : ''} · ketuk kata untuk mendengar 🔊</div>
     ${p0 ? `<div class="c" style="margin:8px 0 0;padding:10px">
-        <div class="r" style="align-items:center;margin-bottom:6px"><b class="g">📊 Hafalan saya${kamusM ? ' · ' + esc((MATERI.find(m => m.id === kamusM) || {}).judul || '') : ''}</b><b class="f0" style="color:var(--ok)">${list0.length ? Math.round(hitF.hafal / list0.length * 100) : 0}%</b></div>
+        <div class="r" style="align-items:center;margin-bottom:6px"><b class="g">📊 Hafalan saya${kamusM ? ' · ' + esc(kamusM === '_luar' ? 'Di luar pelajaran' : (MATERI.find(m => m.id === kamusM) || {}).judul || '') : ''}${kamusJ ? ' · ' + JENIS[kamusJ] : ''}</b><b class="f0" style="color:var(--ok)">${list0.length ? Math.round(hitF.hafal / list0.length * 100) : 0}%</b></div>
         <div class="hbar"><i style="width:${list0.length ? hitF.hafal / list0.length * 100 : 0}%;background:var(--ok)"></i><i style="width:${list0.length ? hitF.sedang / list0.length * 100 : 0}%;background:var(--rd)"></i></div>
         <div class="stats" style="grid-template-columns:repeat(3,1fr);margin-top:8px"><div><b style="color:var(--ok)">${hitF.hafal}</b><span>🟢 Sudah hafal</span></div><div><b style="color:var(--rd)">${hitF.sedang}</b><span>🔴 Sedang dihafal</span></div><div><b>${hitF.belum}</b><span>⚪ Belum dilatih</span></div></div>
         <div class="mu" style="text-align:center">dari ${list0.length} kosakata</div></div>
       <label style="margin-top:8px">Tampilkan</label><div class="chips" id="kF">${[['', `Semua (${list0.length})`], ['hafal', `<span class="dot ok" style="display:inline-block"></span> Sudah hafal (${hitF.hafal})`], ['sedang', `<span class="dot no" style="display:inline-block"></span> Sedang dihafal (${hitF.sedang})`], ['belum', `<span class="dot" style="display:inline-block"></span> Belum dilatih (${hitF.belum})`]].map(([v, n]) => `<button data-f="${v}" class="${v === kamusF ? 'on' : ''}">${n}</button>`).join('')}</div>
       <div class="mu" style="margin-top:4px">Sudah hafal = benar minimal 2 kali di latihan dan jawaban terakhir benar.</div>
       ${hitF.sedang + hitF.belum ? '<button class="w100" id="kLatBelum" style="margin-top:8px">✏️ Latihan kata yang belum hafal</button>' : ''}` : ''}
-    <div class="r" style="margin:8px 0">${ROLE === 'guru' ? '<button class="o sm" id="kTambah">+ Tambah kata</button>' : ''}<button class="o sm" id="kWord" ${list.length ? '' : 'disabled'}>⬇️ Unduh Word</button></div>
+    <div class="r" style="margin:8px 0">${ROLE === 'guru' ? '<button class="sm" id="kTambah">+ Tambah kata</button><button class="o sm" id="kTambahBanyak">📝 Banyak kata</button>' : ''}<button class="o sm" id="kWord" ${list.length ? '' : 'disabled'}>⬇️ Unduh Word</button></div>
     ${huruf.length > 1 ? `<div class="huruf">${huruf.map(h => `<button data-h="${h}">${h}</button>`).join('')}</div>` : ''}
     <div id="kList">${huruf.map(h => `<div class="hh ar" id="h-${h}">${h}</div><div class="c" style="padding:4px 10px">${daftarKataHtml(grup[h], sid)}</div>`).join('') || `<div class="empty">${kamusF === 'hafal' && !q ? 'Belum ada kata yang sudah hafal. Ayo latihan! 💪' : kamusF && !q ? 'Tidak ada kata di kelompok ini. 🎉' : q || kamusM ? 'Tidak ada yang cocok.' : 'Belum ada kosakata.'}</div>`}</div>`);
   $('#kQ').oninput = e => { kamusQ = e.target.value; const pos = e.target.selectionStart; viewKamus(); const i = $('#kQ'); i.focus(); try { i.setSelectionRange(pos, pos); } catch (er) { } };
   $('#kM').onchange = e => { kamusM = e.target.value; viewKamus(); };
   $$('#kF button').forEach(b => b.onclick = () => { kamusF = b.dataset.f; viewKamus(); });
+  $$('#kJ button').forEach(b => b.onclick = () => { kamusJ = b.dataset.j; viewKamus(); });
   if ($('#kLatBelum')) $('#kLatBelum').onclick = () => { keTab('latihan'); viewLatihanAwal({ sumber: 'belum' }); };
   if ($('#kKembali')) $('#kKembali').onclick = () => {
     const d = KAMUS_DARI; kamusQ = '';
@@ -963,10 +979,11 @@ function viewKamus() {
   $$('.huruf button').forEach(b => b.onclick = () => { const el = document.getElementById('h-' + b.dataset.h); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 60, behavior: 'smooth' }); });
   pasangKlikKata('#kList');
   if (ROLE === 'guru') {
+    $('#kTambahBanyak').onclick = () => formBanyakKata();
     $('#kTambah').onclick = () => formKata(null, async w => {
       const ada = cariSama(w, KATA);
       if (ada) return toast(`Sudah ada: ${tampilKata(ada)}`);
-      try { await fb.db.collection('kata').doc(w.id).set(Object.assign(w, { m: kamusM ? [kamusM] : [], t: Date.now() })); tutupSheet(); toast('Kata ditambahkan'); } catch (e) { toast(errTeks(e)); }
+      try { await fb.db.collection('kata').doc(w.id).set(Object.assign(w, { m: kamusM && kamusM !== '_luar' ? [kamusM] : [], t: Date.now() })); tutupSheet(); toast('Kata ditambahkan'); } catch (e) { toast(errTeks(e)); }
     });
   }
   $('#kWord').onclick = () => unduhWord(list);
@@ -1009,9 +1026,10 @@ function formKata(w, simpan, hapus) {
   w = w || { kata: '', jenis: 'isim', lain: '', mashdar: '', amr: '', jarr: '', arti: '' };
   bukaSheet(`<h2>${w.kata ? 'Ubah kosakata' : 'Tambah kosakata'}</h2>
     <form id="fK">
-    <div class="r"><div><label>Kosakata (mufrad / madhi)</label><input class="ar" name="kata" dir="rtl" value="${esc(w.kata)}" required></div>
+    <div class="r"><div><label>Kosakata (mufrad / madhi)</label><div class="mikw"><input class="ar" name="kata" dir="rtl" value="${esc(w.kata)}" required>${MIK_ADA ? '<button type="button" class="mik" data-mik="kata" data-lang="ar-SA" aria-label="Ucapkan kata Arab">🎤</button>' : ''}</div></div>
       <div class="f0" style="width:42%"><label>Jenis</label><select name="jenis">${Object.entries(JENIS).map(([k, v]) => `<option value="${k}" ${w.jenis === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
-    <label>Arti bahasa Indonesia</label><input name="arti" value="${esc(w.arti)}">
+    <label>Arti bahasa Indonesia</label><div class="mikw"><input name="arti" value="${esc(w.arti)}">${MIK_ADA ? '<button type="button" class="mik" data-mik="arti" data-lang="id-ID" aria-label="Ucapkan arti">🎤</button>' : ''}</div>
+    ${MIK_ADA ? '<div class="mu" style="margin-top:4px">🎤 Ketuk mikrofon lalu ucapkan. Hasil suara bahasa Arab tanpa harakat, lengkapi bila perlu.</div>' : ''}
     <label>Jamak (isim) / Mudhari' (fi'il)</label><input class="ar" name="lain" dir="rtl" value="${esc(w.lain)}">
     <div class="r"><div><label>Mashdar</label><input class="ar" name="mashdar" dir="rtl" value="${esc(w.mashdar)}"></div><div><label>Fi'il amr</label><input class="ar" name="amr" dir="rtl" value="${esc(w.amr)}"></div></div>
     <label>Huruf jarr pendamping</label><input class="ar" name="jarr" dir="rtl" value="${esc(w.jarr)}">
@@ -1020,11 +1038,86 @@ function formKata(w, simpan, hapus) {
     <button class="o w100" type="button" id="fBatal" style="margin-top:8px">Batal</button></form>`);
   $('#fBatal').onclick = tutupSheet;
   if (hapus) $('#fHapus').onclick = hapus;
+  pasangMik('#fK');
   $('#fK').onsubmit = e => {
     e.preventDefault(); const f = e.target.elements, r = {};
     for (const k of ['kata', 'jenis', 'lain', 'mashdar', 'amr', 'jarr', 'arti']) r[k] = f[k].value;
     const nw = rapikanKata(r); if (!nw.kata) return toast('Isi kosakata');
     simpan(nw);
+  };
+}
+// ---------- Masukan suara (Web Speech API) ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const MIK_ADA = !!SR;
+let mikAktif = null;
+function dengar(lang, onHasil, onAkhir) {
+  if (!SR) { toast('HP ini belum mendukung masukan suara. Pakai mikrofon di keyboard.'); return null; }
+  try { if (mikAktif) mikAktif.abort(); } catch (e) { }
+  const r = new SR(); r.lang = lang; r.interimResults = false; r.maxAlternatives = 3; r.continuous = false;
+  r.onresult = e => { const alt = [...e.results[0]].map(a => a.transcript); onHasil(alt); };
+  r.onerror = e => { toast(e.error === 'not-allowed' ? 'Izinkan mikrofon untuk aplikasi ini' : e.error === 'no-speech' ? 'Suara tidak terdengar, coba lagi' : 'Mikrofon: ' + e.error); };
+  r.onend = () => { mikAktif = null; if (onAkhir) onAkhir(); };
+  mikAktif = r; try { r.start(); } catch (e) { toast('Mikrofon tidak bisa dipakai'); return null; }
+  return r;
+}
+function pasangMik(sel) {
+  $$(sel + ' [data-mik]').forEach(b => b.onclick = () => {
+    const inp = b.parentNode.querySelector('input,textarea');
+    if (b.classList.contains('on')) { try { mikAktif && mikAktif.stop(); } catch (e) { } return; }
+    b.classList.add('on');
+    dengar(b.dataset.lang, alt => {
+      const t = alt[0] || '';
+      if (inp.tagName === 'TEXTAREA') inp.value = (inp.value ? inp.value.replace(/\s*$/, '\n') : '') + t; else inp.value = t;
+      inp.dispatchEvent(new Event('input'));
+    }, () => b.classList.remove('on'));
+  });
+}
+// Tambah banyak kata sekaligus: satu baris satu kata, "كِتَابٌ = buku"
+function formBanyakKata() {
+  bukaSheet(`<h2>📝 Tambah banyak kata</h2>
+    <div class="mu">Satu baris satu kata, tulis <b>kata Arab = arti</b>. Contoh:<div class="ar" style="font-size:20px;text-align:right">كِتَابٌ = buku<br>قَلَمٌ = pena</div>
+    Kata yang tidak tertaut ke materi masuk ke kelompok <b>➕ Di luar pelajaran</b>.</div>
+    <div class="mikw" style="margin-top:8px"><textarea id="bkT" dir="auto" style="min-height:160px;font-size:20px" placeholder="كِتَابٌ = buku"></textarea></div>
+    ${MIK_ADA ? `<div class="r" style="margin-top:6px"><button class="o sm mikb" data-l="ar-SA">🎤 Ucapkan kata Arab</button><button class="o sm mikb" data-l="id-ID">🎤 Ucapkan arti</button></div>
+    <div class="mu" style="margin-top:4px">Ucapkan kata Arab, lalu ucapkan artinya. Tanda "=" dipasang otomatis.</div>` : ''}
+    <label>Masukkan ke materi</label><select id="bkM"><option value="">➕ Di luar pelajaran</option>${materiTampil().map(m => `<option value="${m.id}" ${m.id === kamusM ? 'selected' : ''}>${esc(m.judul)}</option>`).join('')}</select>
+    <label>Jenis kata</label><select id="bkJ">${Object.entries(JENIS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+    <div id="bkP" class="mu" style="margin-top:6px"></div>
+    <button class="w100" id="bkSimpan" style="margin-top:10px">Simpan</button>
+    <button class="o w100" id="bkBatal" style="margin-top:8px">Batal</button>`);
+  const T = $('#bkT');
+  const baca = () => T.value.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = l.split(/\s*[=:–-]\s*/); return { kata: (m[0] || '').trim(), arti: m.slice(1).join(' - ').trim() }; }).filter(x => x.kata);
+  const pratinjau = () => { const xs = baca(); $('#bkP').textContent = xs.length ? `${xs.length} kata siap disimpan` + (xs.some(x => !x.arti) ? ` · ${xs.filter(x => !x.arti).length} belum ada artinya` : '') : ''; };
+  T.oninput = pratinjau;
+  $$('.mikb').forEach(b => b.onclick = () => {
+    if (b.classList.contains('on')) { try { mikAktif && mikAktif.stop(); } catch (e) { } return; }
+    b.classList.add('on');
+    dengar(b.dataset.l, alt => {
+      const t = (alt[0] || '').trim(); if (!t) return;
+      const ls = T.value.replace(/\s+$/, '').split('\n'); let akhir = ls[ls.length - 1] || '';
+      if (b.dataset.l === 'id-ID') { if (akhir && !akhir.includes('=')) ls[ls.length - 1] = akhir + ' = ' + t; else ls.push('= ' + t); }
+      else { if (akhir) ls.push(t); else ls[ls.length - 1] = t; }
+      T.value = ls.join('\n').replace(/^\n/, ''); pratinjau();
+    }, () => b.classList.remove('on'));
+  });
+  $('#bkBatal').onclick = tutupSheet;
+  $('#bkSimpan').onclick = async () => {
+    const xs = baca(); if (!xs.length) return toast('Belum ada kata');
+    const mid = $('#bkM').value, jenis = $('#bkJ').value, now = Date.now();
+    const baru = [], lewat = [];
+    for (const x of xs) {
+      const w = rapikanKata({ kata: x.kata, arti: x.arti, jenis, lain: '', mashdar: '', amr: '', jarr: '' });
+      if (!w.kata) continue;
+      const ada = cariSama(w, KATA) || cariSama(w, baru);
+      if (ada) { lewat.push(tampilKata(ada)); if (mid && KATA.includes(ada) && !(ada.m || []).includes(mid)) baru.push(Object.assign({}, ada, { m: [...(ada.m || []), mid], _ubah: true })); continue; }
+      baru.push(Object.assign(w, { m: mid ? [mid] : [], t: now }));
+    }
+    try {
+      const b = fb.db.batch();
+      baru.forEach(w => { const d = Object.assign({}, w); delete d._ubah; delete d.id; b.set(fb.db.collection('kata').doc(w.id), d, { merge: true }); });
+      await b.commit(); tutupSheet();
+      toast(`${baru.filter(w => !w._ubah).length} kata ditambahkan` + (lewat.length ? ` · ${lewat.length} sudah ada` : ''));
+    } catch (e) { toast(errTeks(e)); }
   };
 }
 // Unduh kamus sebagai tabel Word bernomor (seperti aplikasi Daftar Mufradat)

@@ -254,6 +254,19 @@ nav button.on b{background:var(--sel);transform:translateY(-1px)}
 #toast span{border-radius:999px;padding:10px 16px;box-shadow:var(--sh2)}
 #kBan{border-radius:18px;background:linear-gradient(135deg,var(--p),var(--p2));box-shadow:0 10px 28px rgba(116,26,44,.4)}
 @keyframes naik{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
+/* pembicara & mikrofon */
+.spk{font-weight:800;font-family:inherit}
+.s0{color:#0e7c86}.s1{color:#b4572a}.s2{color:#6b4fc0}.s3{color:#1d7a46}
+@media (prefers-color-scheme:dark){.s0{color:#4fc4cc}.s1{color:#f0a070}.s2{color:#b9a2ff}.s3{color:#6fd99a}}
+.isi p.pa.bc0,.isi p.pa.bc1,.isi p.pa.bc2,.isi p.pa.bc3{border-radius:16px;padding:4px 12px;margin:0 0 4px}
+.isi p.pa.bc0{background:color-mix(in srgb,#0e7c86 9%,transparent)}.isi p.pa.bc1{background:color-mix(in srgb,#b4572a 9%,transparent)}
+.isi p.pa.bc2{background:color-mix(in srgb,#6b4fc0 9%,transparent)}.isi p.pa.bc3{background:color-mix(in srgb,#1d7a46 9%,transparent)}
+.isi .tr.bc0{border-inline-start-color:#0e7c86}.isi .tr.bc1{border-inline-start-color:#b4572a}.isi .tr.bc2{border-inline-start-color:#6b4fc0}.isi .tr.bc3{border-inline-start-color:#1d7a46}
+.mikw{position:relative}.mikw input{padding-inline-end:52px}.mikw input.ar{padding-inline-end:10px;padding-inline-start:52px}
+.mik{position:absolute;top:4px;inset-inline-end:4px;min-height:36px!important;width:42px;padding:0!important;background:var(--sel)!important;box-shadow:none!important;color:var(--p)!important;font-size:18px}
+.mikw input.ar+.mik{inset-inline-end:auto;left:4px}
+.mik.on,.mikb.on{animation:denyut 1s infinite;background:var(--rd)!important;color:#fff!important}
+@keyframes denyut{50%{opacity:.55}}
 </style>
 </head>
 <body>
