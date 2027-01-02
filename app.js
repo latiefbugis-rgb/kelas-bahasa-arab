@@ -1305,14 +1305,44 @@ function formKata(w, simpan, hapus) {
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const MIK_ADA = !!SR;
 let mikAktif = null;
-function dengar(lang, onHasil, onAkhir) {
-  if (!SR) { toast('HP ini belum mendukung masukan suara. Pakai mikrofon di keyboard.'); return null; }
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const MODE_LAYAR = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+const PESAN_MIK = {
+  'not-allowed': IOS ? 'Izin mikrofon ditolak. Buka Pengaturan → Safari → Mikrofon → Izinkan, dan Pengaturan → Umum → Papan Ketik → aktifkan Dikte.' : 'Izinkan mikrofon untuk aplikasi ini (ikon gembok di samping alamat).',
+  'service-not-allowed': IOS ? (MODE_LAYAR() ? 'Pengenalan suara belum bisa dipakai dari ikon di layar utama iPhone. Buka aplikasi lewat Safari, atau aktifkan Dikte di Pengaturan → Umum → Papan Ketik.' : 'Aktifkan Dikte: Pengaturan → Umum → Papan Ketik → Aktifkan Dikte, lalu coba lagi.') : 'Layanan pengenalan suara tidak tersedia di browser ini. Coba Google Chrome.',
+  'no-speech': 'Suara tidak terdengar. Dekatkan HP dan ucapkan lebih keras.',
+  'audio-capture': 'Mikrofon tidak ditemukan atau sedang dipakai aplikasi lain.',
+  'network': 'Pengenalan suara butuh internet. Periksa koneksi lalu coba lagi.',
+  'language-not-supported': 'Bahasa Arab belum didukung pengenalan suara di HP ini.',
+  'kosong': 'Suara belum tertangkap. Coba lagi, atau nilai ucapan sendiri.',
+};
+// onGagal(kode, pesan): dipanggil bila tidak ada hasil sama sekali
+function dengar(lang, onHasil, onAkhir, onGagal) {
+  if (!SR) { (onGagal || (() => toast('HP ini belum mendukung masukan suara. Pakai mikrofon di keyboard.')))('tidak-ada', 'HP ini belum mendukung pengenalan suara.'); return null; }
   try { if (mikAktif) mikAktif.abort(); } catch (e) { }
-  const r = new SR(); r.lang = lang; r.interimResults = false; r.maxAlternatives = 3; r.continuous = false;
-  r.onresult = e => { const alt = [...e.results[0]].map(a => a.transcript); onHasil(alt); };
-  r.onerror = e => { toast(e.error === 'not-allowed' ? 'Izinkan mikrofon untuk aplikasi ini' : e.error === 'no-speech' ? 'Suara tidak terdengar, coba lagi' : 'Mikrofon: ' + e.error); };
-  r.onend = () => { mikAktif = null; if (onAkhir) onAkhir(); };
-  mikAktif = r; try { r.start(); } catch (e) { toast('Mikrofon tidak bisa dipakai'); return null; }
+  const r = new SR(); r.lang = lang; r.interimResults = true; r.maxAlternatives = 3; r.continuous = false;
+  let beres = false, sementara = '', galat = '', tm = null;
+  const kirim = alt => { if (beres) return; beres = true; clearTimeout(tm); onHasil(alt); };
+  r.onresult = e => {
+    for (let i = e.resultIndex || 0; i < e.results.length; i++) {
+      const res = e.results[i], alt = [...res].map(a => a.transcript).filter(Boolean);
+      if (res.isFinal) return kirim(alt);
+      if (alt[0]) sementara = alt[0];
+    }
+    // Di iPhone hasil akhir kadang tidak datang: hentikan setelah hening sejenak
+    clearTimeout(tm); tm = setTimeout(() => { try { r.stop(); } catch (er) { } }, 1500);
+  };
+  r.onerror = e => { galat = e.error || 'galat'; };
+  r.onend = () => {
+    clearTimeout(tm); mikAktif = null;
+    if (!beres && sementara) kirim([sementara]);
+    if (!beres) { beres = true; const k = galat === 'aborted' ? '' : galat || 'kosong'; if (k) { const ps = PESAN_MIK[k] || 'Mikrofon: ' + k; onGagal ? onGagal(k, ps) : toast(ps); } }
+    if (onAkhir) onAkhir();
+  };
+  mikAktif = r;
+  // Batas 12 detik agar mikrofon tidak menyala terus
+  tm = setTimeout(() => { try { r.stop(); } catch (e) { } }, 12000);
+  try { r.start(); } catch (e) { clearTimeout(tm); mikAktif = null; (onGagal || toast)(onGagal ? 'mulai' : 'Mikrofon tidak bisa dipakai', 'Mikrofon tidak bisa dipakai. Tutup aplikasi lain yang memakai mikrofon, lalu coba lagi.'); return null; }
   return r;
 }
 function pasangMik(sel) {
@@ -1634,7 +1664,18 @@ function jalankanBicara(m, peranku, tulis) {
           return;
         }
         const b = $('#bMik'); b.classList.add('on'); $('#bStatus').textContent = '🎙️ Mendengarkan… ucapkan sekarang';
-        dengar('ar-SA', alt => { const c = cocokUcap(k.ar, alt); if ($('#bTeks')) tampilHasil(c); }, () => { if ($('#bMik')) { $('#bMik').classList.remove('on'); $('#bStatus').textContent = 'Ketuk lalu ucapkan kalimat di atas'; } });
+        $('#bHasil').innerHTML = '';
+        const gagal = (kode, pesan) => {
+          if (!$('#bHasil')) return;
+          bunyi('salah');
+          $('#bHasil').innerHTML = `<div class="c" style="text-align:center;margin-top:8px;border-color:var(--wn)"><b>🎤 ${esc(pesan)}</b>
+            <div class="mu" style="margin-top:6px">Sambil menunggu, Anda bisa menilai ucapan sendiri: dengarkan 🔊 Contoh, ucapkan, lalu pilih.</div>
+            <div class="r" style="margin-top:8px"><button class="o" id="bBelum">🔁 Belum</button><button id="bSudah" style="background:var(--ok)">✅ Sudah benar</button></div></div>`;
+          $('#bBelum').onclick = () => { simpan({ skor: 0, ok: false, hasil: false }); };
+          $('#bSudah').onclick = () => { bunyi('benar'); simpan({ skor: 1, ok: true, hasil: false }); };
+        };
+        // Beri jeda agar suara contoh benar-benar berhenti (penting di iPhone)
+        setTimeout(() => dengar('ar-SA', alt => { const c = cocokUcap(k.ar, alt); if ($('#bTeks')) tampilHasil(c); }, () => { if ($('#bMik')) { $('#bMik').classList.remove('on'); $('#bStatus').textContent = 'Ketuk lalu ucapkan kalimat di atas'; } }, gagal), IOS ? 350 : 50);
       };
     }
     $('#bStop').onclick = () => { stopSuara(); if (mikAktif) try { mikAktif.abort(); } catch (e) { } B.nilai.some(Boolean) ? akhir() : viewLatihanAwal(); };
